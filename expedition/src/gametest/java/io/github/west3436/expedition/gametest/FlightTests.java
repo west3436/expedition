@@ -517,6 +517,58 @@ public final class FlightTests {
     }
 
     /**
+     * A ship whose box reaches past the top or the bottom of the world is refused, plotted or
+     * launched, before any countdown (#127): the mover throws for such a box, which stopped the server
+     * at lift-off. With the box back inside, the same ship may fly.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void a_box_past_the_build_height_is_refused(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        BlockPos top = area(0).north(1_024).atY(overworld.getMaxBuildHeight() - 20);
+        BlockPos bottom = area(1).north(1_024).atY(overworld.getMinBuildHeight() + 14);
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    hold(h, overworld, box(top));
+                    hold(h, overworld, box(bottom));
+                })
+                .thenExecute(() -> {
+                    for (BlockPos a : new BlockPos[] {top, bottom}) {
+                        boolean up = a == top;
+                        String which = "a box past the " + (up ? "top" : "bottom");
+                        build(overworld, a);
+                        ShuttleComputerBlockEntity computer = computer(h, overworld, a);
+                        ShipBox fits = computer.box();
+                        FlightOrder order = FlightOrder.orbit(OVERWORLD, a.getX(), a.getZ());
+                        ShipComputers.setBox(
+                                computer,
+                                new ShipBox(
+                                        fits.front(),
+                                        fits.back(),
+                                        fits.left(),
+                                        fits.right(),
+                                        fits.up() + (up ? 20 : 0),
+                                        fits.down() + (up ? 0 : 20)));
+                        h.assertValueEqual(
+                                Flights.plan(overworld, computer, order).refusal(),
+                                Optional.of(MoveRefusal.OUTSIDE_BUILD_HEIGHT),
+                                "the plan of " + which);
+                        Flight flight = Flights.launch(overworld, computer, order, pilot(overworld));
+                        h.assertTrue(flight.result().isDone(), "the launch of " + which + " is counting down");
+                        h.assertValueEqual(
+                                flight.result().join().refusal(),
+                                Optional.of(MoveRefusal.OUTSIDE_BUILD_HEIGHT),
+                                "the launch of " + which);
+                        ShipComputers.setBox(computer, fits);
+                        FlightPlan plan = Flights.plan(overworld, computer, order);
+                        h.assertTrue(plan.feasible(), "the ship's own box is refused: " + plan.refusal());
+                        TestGasTanks.clear(a.offset(TANK));
+                        wipe(overworld, box(a));
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /**
      * The landing site is reserved at departure: another ship can't plan to land there. When the
      * trip ends with the site blocked, the ship arrives in orbit above it instead, in Space, and the
      * flight says why.

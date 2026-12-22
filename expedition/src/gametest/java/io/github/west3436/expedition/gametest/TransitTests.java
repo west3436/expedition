@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import io.github.west3436.expedition.ExpeditionMod;
 import io.github.west3436.expedition.api.space.Space;
 import io.github.west3436.expedition.api.space.Transit;
+import io.github.west3436.expedition.mover.MoveRefusal;
 import io.github.west3436.expedition.mover.MoveResult;
 import io.github.west3436.expedition.portal.PortalRules;
 import io.github.west3436.expedition.transit.TransitRoute;
@@ -401,6 +402,28 @@ public final class TransitTests {
                 trip.departure().join().refusal(), Optional.of(Transits.TOO_TALL), "why the box was refused");
         h.assertTrue(trip.hasArrived(), "the refused trip isn't over");
         h.assertFalse(Transits.trips(server).contains(trip), "the refused trip holds a slot");
+        h.succeed();
+    }
+
+    /**
+     * A box that reaches past its own level's build height is refused at once, and takes no slot: the
+     * mover throws for one, and a departure's move starts in a server tick (#127).
+     */
+    @GameTest(template = "empty", batch = "transit_build_height")
+    public static void a_box_past_the_build_height_never_departs(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        MinecraftServer server = overworld.getServer();
+        BlockPos a = area(6);
+        for (int y : new int[] {overworld.getMinBuildHeight() - 1, overworld.getMaxBuildHeight() - SIDE + 1}) {
+            TransitTrip trip = Transits.depart(overworld, box(a.atY(y)), route(server));
+            h.assertTrue(trip.departure().isDone(), "the departure of a box from y " + y + " is still going");
+            h.assertValueEqual(
+                    trip.departure().join().refusal(),
+                    Optional.of(MoveRefusal.OUTSIDE_BUILD_HEIGHT),
+                    "why a box from y " + y + " was refused");
+            h.assertTrue(trip.hasArrived(), "the refused trip isn't over");
+            h.assertFalse(Transits.trips(server).contains(trip), "the refused trip holds a slot");
+        }
         h.succeed();
     }
 

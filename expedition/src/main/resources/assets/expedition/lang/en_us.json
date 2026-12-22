@@ -111,6 +111,7 @@
   "expedition.move.refusal.out_of_range": "The trip would take longer than this server allows. Fly faster, or somewhere closer.",
   "expedition.move.refusal.no_destination": "The destination's dimension isn't on this server.",
   "expedition.move.refusal.outside_border": "The destination is outside the world border.",
+  "expedition.move.refusal.outside_build_height": "The ship's box reaches past the top or bottom of the world.",
   "expedition.move.refusal.server_stopping": "The server stopped before the move began.",
   "expedition.move.refusal.ship_overlap": "Another ship's box overlaps this one, so neither can move.",
   "expedition.move.refusal.thrust_too_low": "The ship's thrust can't lift its weight here.",
