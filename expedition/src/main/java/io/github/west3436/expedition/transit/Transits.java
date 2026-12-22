@@ -141,7 +141,8 @@ public final class Transits {
     /**
      * Sends a box into transit: takes a slot, and moves the box into it once both ends are loaded.
      * The trip is in transit once its {@link TransitTrip#departure() departure} completes with a
-     * move; if the move is refused, the slot is freed and nothing changed.
+     * move; if the move is refused, the slot is freed and nothing changed. A box taller than the
+     * transit dimension, or one that reaches past its own level's build height, is refused at once.
      *
      * @param from the level the box is in
      * @param box the box
@@ -194,6 +195,13 @@ public final class Transits {
         if (corner == null) {
             trip.status = TransitTrip.Status.ARRIVED;
             trip.departure.complete(refused(TOO_TALL));
+            return trip;
+        }
+        if (!ShipMover.insideBuildHeight(from, box)) {
+            // The mover throws for such a box, and the departure starts in a server tick, where that
+            // would stop the server.
+            trip.status = TransitTrip.Status.ARRIVED;
+            trip.departure.complete(refused(MoveRefusal.OUTSIDE_BUILD_HEIGHT));
             return trip;
         }
         trip.from = from;
@@ -411,7 +419,7 @@ public final class Transits {
         } catch (IllegalArgumentException e) {
             // The destination leaves its level's build height: no world could let it go ahead.
             trip.status = TransitTrip.Status.IN_TRANSIT;
-            refuseArrival(server, data, trip, refused(MoveRefusal.OUTSIDE_BORDER));
+            refuseArrival(server, data, trip, refused(MoveRefusal.OUTSIDE_BUILD_HEIGHT));
             return;
         }
         trip.job.result().whenComplete((result, error) -> arrived(server, data, trip, request, result, error));

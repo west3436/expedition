@@ -242,10 +242,16 @@ public final class ShipComputers {
         return p.getX() + ", " + p.getY() + ", " + p.getZ();
     }
 
+    /** A plot refused before the model is asked, with no numbers. */
+    private static Plot refused(String code) {
+        return new Plot(Optional.of(code), 0, 0, 0, 0, Double.POSITIVE_INFINITY, Map.of());
+    }
+
     /**
      * Plots a trip for a computer's ship: the thrust model's answer ({@link ThrustModel#plot}), from
      * the ship's mass, drives and fuel. Before the model, a ship whose box is over the server's
-     * ceiling is refused as {@link MoveRefusal#TOO_LARGE}, with no numbers; and a ship whose box
+     * ceiling is refused as {@link MoveRefusal#TOO_LARGE}, and one whose box reaches past the build
+     * height as {@link MoveRefusal#OUTSIDE_BUILD_HEIGHT}, with no numbers; and a ship whose box
      * overlaps another's is refused as {@link #OVERLAP}, with the model's numbers.
      *
      * @param level the computer's level
@@ -256,7 +262,10 @@ public final class ShipComputers {
     public static Plot plot(ServerLevel level, ShuttleComputerBlockEntity computer, Trip trip) {
         BoundingBox world = computer.worldBox();
         if (ShipMover.ceiling().exceeds(world)) {
-            return new Plot(Optional.of(MoveRefusal.TOO_LARGE), 0, 0, 0, 0, Double.POSITIVE_INFINITY, Map.of());
+            return refused(MoveRefusal.TOO_LARGE);
+        }
+        if (!ShipMover.insideBuildHeight(level, world)) {
+            return refused(MoveRefusal.OUTSIDE_BUILD_HEIGHT);
         }
         Survey survey = survey(level, world);
         Plot plot = ThrustModel.plot(new ShipDrives(survey.mass, survey.drives, survey.fuel), trip);

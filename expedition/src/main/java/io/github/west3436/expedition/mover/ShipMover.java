@@ -114,6 +114,18 @@ public final class ShipMover {
     }
 
     /**
+     * Whether a box is wholly within a level's build height. A move of one that isn't, at either end,
+     * makes {@link #start} and {@link #dryRun} throw.
+     *
+     * @param level the level
+     * @param box the box
+     * @return false if it reaches above the highest block or below the lowest
+     */
+    public static boolean insideBuildHeight(ServerLevel level, BoundingBox box) {
+        return !level.isOutsideBuildHeight(box.minY()) && !level.isOutsideBuildHeight(box.maxY());
+    }
+
+    /**
      * Whether a position is in a move in progress, at either end.
      *
      * @param level the level
@@ -230,7 +242,7 @@ public final class ShipMover {
     }
 
     private static void requireInside(ServerLevel level, BoundingBox box) {
-        if (level.isOutsideBuildHeight(box.minY()) || level.isOutsideBuildHeight(box.maxY())) {
+        if (!insideBuildHeight(level, box)) {
             throw new IllegalArgumentException(
                     box + " leaves the build height of " + level.dimension().location());
         }

@@ -50,6 +50,13 @@ public final class MoveRefusal {
     public static final String OUTSIDE_BORDER = "outside_border";
 
     /**
+     * The box reaches above or below its level's build height, at one end of the move or the other.
+     * {@link ShipMover#start} throws for such a move, since no world could let it go ahead, so what
+     * plans a move for a player asks {@link ShipMover#insideBuildHeight} first and gives this code.
+     */
+    public static final String OUTSIDE_BUILD_HEIGHT = "outside_build_height";
+
+    /**
      * The player who started the move may not build on part of the land at one end or the other:
      * spawn protection, or a claim another mod keeps ({@link ClaimMoveCheck}). It is a check of {@link
      * MoveSettings#checks()}, asked after the mover's own, and only for a move a player started
