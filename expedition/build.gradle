@@ -94,7 +94,9 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'expedition'
             // The same heap everywhere, so a local run can't hide what CI runs out of. An OOM
             // ends the run at once rather than at CI's time limit.
-            jvmArgument '-Xmx3G'
+            // Saving every loaded chunk as the server stops takes about 1.2 GB more than the tests do,
+            // which 3 GB no longer always had room for.
+            jvmArgument '-Xmx4G'
             jvmArgument '-XX:+ExitOnOutOfMemoryError'
         }
     }
