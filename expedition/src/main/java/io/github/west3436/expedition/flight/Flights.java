@@ -9,11 +9,13 @@ import io.github.west3436.expedition.api.space.Space;
 import io.github.west3436.expedition.api.space.Transit;
 import io.github.west3436.expedition.drive.Plot;
 import io.github.west3436.expedition.drive.Trip;
+import io.github.west3436.expedition.mover.ClaimMoveCheck;
 import io.github.west3436.expedition.mover.MoveCheck;
 import io.github.west3436.expedition.mover.MoveRefusal;
 import io.github.west3436.expedition.mover.MoveRequest;
 import io.github.west3436.expedition.mover.MoveResult;
 import io.github.west3436.expedition.mover.MoveSettings;
+import io.github.west3436.expedition.mover.ShipMover;
 import io.github.west3436.expedition.mover.ZasRelocationHandover;
 import io.github.west3436.expedition.ship.ShipComputers;
 import io.github.west3436.expedition.ship.ShuttleComputerBlockEntity;
@@ -55,7 +57,8 @@ import org.slf4j.Logger;
  * <ol>
  *   <li><b>Plot</b> ({@link #plan}): the legs ({@link FlightLegs}), the landing site ({@link
  *       LandingSite}), the thrust model's plot ({@link ShipComputers#plot}) and the time in transit,
- *       the plot's time scaled by {@code flights.tripTimeMultiplier}.
+ *       the plot's time scaled by {@code flights.tripTimeMultiplier}. A landing the arrival would
+ *       refuse if it came now is refused here, with the same reason (#130).
  *   <li><b>Launch</b> ({@link #launch}): the computer's owner or an operator only. A warm-up counts
  *       down in the action bar of the pilot and everyone in the box; then the plan is worked out
  *       again, since the world may have changed.
@@ -169,8 +172,8 @@ public final class Flights {
     }
 
     /**
-     * Works out a flight for a computer's ship, without changing anything. Anyone may ask; only the
-     * owner or an operator may {@link #launch}.
+     * Works out a flight for a computer's ship that no player flies, without changing anything: no
+     * claim refuses its landing.
      *
      * @param level the computer's level
      * @param computer the computer
@@ -178,11 +181,30 @@ public final class Flights {
      * @return the plan
      */
     public static FlightPlan plan(ServerLevel level, ShuttleComputerBlockEntity computer, FlightOrder order) {
-        return plan(level, computer, order, null);
+        return plan(level, computer, order, null, null);
+    }
+
+    /**
+     * Works out a flight for a computer's ship, without changing anything. Anyone may ask; only the
+     * owner or an operator may {@link #launch}. A landing where the player may not build is refused.
+     *
+     * @param level the computer's level
+     * @param computer the computer
+     * @param order where to go
+     * @param pilot who asks, or null if no player does
+     * @return the plan
+     */
+    public static FlightPlan plan(
+            ServerLevel level, ShuttleComputerBlockEntity computer, FlightOrder order, @Nullable ServerPlayer pilot) {
+        return plan(level, computer, order, pilot == null ? null : pilot.getGameProfile(), null);
     }
 
     private static FlightPlan plan(
-            ServerLevel level, ShuttleComputerBlockEntity computer, FlightOrder order, @Nullable Flight self) {
+            ServerLevel level,
+            ShuttleComputerBlockEntity computer,
+            FlightOrder order,
+            @Nullable GameProfile pilot,
+            @Nullable Flight self) {
         MinecraftServer server = level.getServer();
         if (Transit.is(level)) {
             return FlightPlan.refused(MoveRefusal.BUSY, order);
@@ -257,7 +279,24 @@ public final class Flights {
         if (plan.feasible() && reserved(server, toKey, destination, self)) {
             return plan.refuse(FlightRefusal.RESERVED);
         }
+        // Last, as it reads the whole box and asks the claim mods.
+        if (plan.feasible() && !order.orbit()) {
+            return landingRefusal(new MoveRequest(level, box, to, origin), pilot)
+                    .map(plan::refuse)
+                    .orElse(plan);
+        }
         return plan;
+    }
+
+    /** Why the arrival would refuse a landing if the ship arrived now, or empty if it wouldn't. */
+    private static Optional<String> landingRefusal(MoveRequest flight, @Nullable GameProfile pilot) {
+        Optional<String> refusal = ShipMover.arrivalRefusal(flight);
+        if (refusal.isEmpty()
+                && pilot != null
+                && !new ClaimMoveCheck(pilot).mayArrive(flight.to(), flight.destination())) {
+            return Optional.of(MoveRefusal.CLAIMED);
+        }
+        return refusal;
     }
 
     /** Where a box goes into orbit over a point in Space: its middle there, at an orbit's height. */
@@ -327,7 +366,7 @@ public final class Flights {
             flight.plan = FlightPlan.refused(FlightRefusal.LAUNCHING, order);
             return end(flight, Flight.Result.refused(FlightRefusal.LAUNCHING));
         }
-        flight.plan = plan(level, computer, order, null);
+        flight.plan = plan(level, computer, order, flight.pilot, null);
         if (!flight.plan.feasible()) {
             return end(flight, Flight.Result.refused(flight.plan.refusal().get()));
         }
@@ -384,7 +423,7 @@ public final class Flights {
             abort(flight, FlightRefusal.NO_COMPUTER);
             return;
         }
-        FlightPlan plan = plan(level, computer, flight.order, flight);
+        FlightPlan plan = plan(level, computer, flight.order, flight.pilot, flight);
         flight.plan = plan;
         if (!plan.feasible()) {
             abort(flight, plan.refusal().get());

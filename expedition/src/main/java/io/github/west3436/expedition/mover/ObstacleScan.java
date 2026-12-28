@@ -3,6 +3,7 @@ package io.github.west3436.expedition.mover;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -55,6 +56,22 @@ final class ObstacleScan {
         ObstacleScan scan = new ObstacleScan(request, all);
         scan.run(settings, jobs, self);
         return List.copyOf(scan.found);
+    }
+
+    /**
+     * Finds what would refuse a ship's arrival once it has left its box: only what stands at the
+     * destination, and the first of it.
+     *
+     * @param flight the box the ship leaves, and where it arrives
+     * @return the first refusal, or empty
+     */
+    static Optional<String> arrival(MoveRequest flight) {
+        if (!insideBorder(flight.to().getWorldBorder(), flight.destination())) {
+            return Optional.of(MoveRefusal.OUTSIDE_BORDER);
+        }
+        ObstacleScan scan = new ObstacleScan(flight, false);
+        scan.blocked(flight.to(), flight.destination());
+        return scan.found.stream().findFirst().map(Obstacle::code);
     }
 
     private void run(MoveSettings settings, List<MoveJob> jobs, MoveJob self) {
@@ -136,7 +153,7 @@ final class ObstacleScan {
     }
 
     /** Whether every block of a box is inside a world border. */
-    private static boolean insideBorder(WorldBorder border, BoundingBox box) {
+    static boolean insideBorder(WorldBorder border, BoundingBox box) {
         return box.minX() >= border.getMinX()
                 && box.maxX() + 1 <= border.getMaxX()
                 && box.minZ() >= border.getMinZ()
@@ -189,7 +206,7 @@ final class ObstacleScan {
     }
 
     /**
-     * Everything in the way at the destination: each block that isn't air or replaceable, outside
+     * Everything in the way at the destination: each solid block ({@link ShipSurvey#isSolid}), outside
      * the box itself for a short hop, then each entity there the move doesn't carry.
      */
     private boolean blocked(ServerLevel to, BoundingBox destination) {

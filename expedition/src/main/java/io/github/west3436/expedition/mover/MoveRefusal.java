@@ -14,9 +14,10 @@ import net.minecraft.network.chat.Component;
  */
 public final class MoveRefusal {
     /**
-     * Something is in the way at the destination: a block that is neither air nor replaceable (see
-     * {@link ShipSurvey#isSolid}), or a living entity, a vehicle or a hanging entity the move doesn't
-     * carry. Grass, snow layers, water and the like are written over, without drops.
+     * Something is in the way at the destination: a block that is neither air, replaceable nor a
+     * small plant (see {@link ShipSurvey#isSolid}), or a living entity, a vehicle or a hanging entity
+     * the move doesn't carry. Grass, flowers, saplings, snow layers, water and the like are written
+     * over, without drops.
      */
     public static final String BLOCKED = "blocked";
 

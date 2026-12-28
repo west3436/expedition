@@ -1,5 +1,7 @@
 package io.github.west3436.expedition.flight;
 
+import io.github.west3436.expedition.mover.MoveRefusal;
+import io.github.west3436.expedition.mover.ShipMover;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -15,6 +17,9 @@ import org.jetbrains.annotations.Nullable;
  * reads it: not fluids, grass or snow layers, so a ship over a lake rests on its bed, with the water
  * written over. A footprint whose ground varies by more than the server allows is too uneven to land
  * on.
+ *
+ * <p>This is only where the ground is: what stands on it, such as a torch, is {@link
+ * io.github.west3436.expedition.mover.ShipMover#arrivalRefusal}'s to find.
  *
  * @param refusal why the ship can't land there, or empty if it can
  * @param origin where the box's lowest corner goes, if it can
@@ -33,7 +38,7 @@ public record LandingSite(Optional<String> refusal, BlockPos origin, int lowest,
 
     /**
      * Finds where a box lands, centred on a column. The chunks under the footprint are loaded, and
-     * generated if they never were.
+     * generated if they never were, unless it reaches outside the world border, where nothing lands.
      *
      * @param level the level it lands in
      * @param size the box, for its size; where it is now doesn't matter
@@ -47,6 +52,13 @@ public record LandingSite(Optional<String> refusal, BlockPos origin, int lowest,
             ServerLevel level, BoundingBox size, int x, int z, int maxUneven, @Nullable BoundingBox ship) {
         int minX = x - size.getXSpan() / 2;
         int minZ = z - size.getZSpan() / 2;
+        // The middle first: a column at the far end of an int has no footprint around it.
+        if (!level.getWorldBorder().isWithinBounds((double) x, (double) z)
+                || !ShipMover.insideBorder(level, size.moved(minX - size.minX(), 0, minZ - size.minZ()))) {
+            int none = level.getMinBuildHeight() - 1;
+            return new LandingSite(
+                    Optional.of(MoveRefusal.OUTSIDE_BORDER), new BlockPos(minX, none + 1, minZ), none, none);
+        }
         int[] tops = new int[size.getXSpan() * size.getZSpan()];
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         int i = 0;
