@@ -6,6 +6,7 @@ import io.github.west3436.expedition.api.space.Space;
 import io.github.west3436.expedition.flight.Flight;
 import io.github.west3436.expedition.flight.FlightOrder;
 import io.github.west3436.expedition.flight.FlightPlan;
+import io.github.west3436.expedition.flight.FlightRefusal;
 import io.github.west3436.expedition.flight.Flights;
 import io.github.west3436.expedition.mover.MoveRefusal;
 import io.github.west3436.expedition.mover.MoveRequest;
@@ -55,6 +56,7 @@ public final class LandingTests {
 
     private static final ResourceLocation OVERWORLD = ResourceLocation.fromNamespaceAndPath("expedition", "overworld");
 
+    private static final ResourceLocation NETHER = ResourceLocation.fromNamespaceAndPath("expedition", "the_nether");
     private static final ResourceLocation BOUNDED = TestPlanetBorders.BOUNDED.location();
 
     /** The pilot the claimed site is claimed against. */
@@ -97,7 +99,8 @@ public final class LandingTests {
                     pilot[0] = FlightTests.computer(h, overworld, a).owner().orElseThrow();
                 })
                 .thenWaitUntil(() -> h.assertTrue(
-                        flight[0].state() == Flight.State.IN_TRANSIT, "the flight is " + flight[0].state()))
+                        flight[0] != null && flight[0].state() == Flight.State.IN_TRANSIT,
+                        "the flight isn't in transit: " + flight[0]))
                 .thenExecute(() -> CLAIMS.put(pilot[0], new Claim(Level.OVERWORLD, column(overworld, site), true)))
                 .thenWaitUntil(() -> FlightTests.landed(h, flight[0]))
                 .thenExecute(() -> {
@@ -134,7 +137,8 @@ public final class LandingTests {
                     pilot[0] = FlightTests.computer(h, overworld, a).owner().orElseThrow();
                     CLAIMS.put(pilot[0], new Claim(Level.OVERWORLD, FlightTests.box(a), false));
                 })
-                .thenWaitUntil(() -> h.assertTrue(flight[0].result().isDone(), "the flight is " + flight[0].state()))
+                .thenWaitUntil(() -> h.assertTrue(
+                        flight[0] != null && flight[0].result().isDone(), "the flight isn't over: " + flight[0]))
                 .thenExecute(() -> {
                     CLAIMS.remove(pilot[0]);
                     h.assertValueEqual(
@@ -336,6 +340,112 @@ public final class LandingTests {
                 })
                 .thenSucceed();
     }
+
+    // ---- Under a ceiling ----------------------------------------------------------------
+
+    /**
+     * A ship lands in the Nether, not on its bedrock roof (#131): on the highest ground with room for
+     * the whole ship, so in a hall as high as its box and not in the lower one above that.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = FlightTests.TIMEOUT)
+    public static void a_ship_lands_in_the_nether_below_its_roof(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        ServerLevel nether = FlightTests.level(h, Level.NETHER);
+        BlockPos a = area(6);
+        BlockPos site = new BlockPos(2_056, 0, 2_056);
+        int height = FlightTests.box(a).getYSpan();
+        int floor = 60;
+        FlightOrder order = FlightOrder.land(NETHER, site.getX(), site.getZ());
+        Flight[] flight = {null};
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    FlightTests.hold(h, overworld, FlightTests.box(a));
+                    FlightTests.hold(h, nether, layers(site, 0, 0));
+                })
+                .thenExecute(() -> {
+                    FlightTests.build(overworld, a);
+                    fill(nether, layers(site, floor - 4, 122), Blocks.NETHERRACK);
+                    fill(nether, layers(site, floor + 1, floor + height), Blocks.AIR);
+                    fill(nether, layers(site, floor + height + 2, floor + 2 * height), Blocks.AIR);
+                    ShuttleComputerBlockEntity computer = FlightTests.computer(h, overworld, a);
+                    FlightPlan plan = Flights.plan(overworld, computer, order);
+                    h.assertTrue(plan.feasible(), "the flight to the Nether is refused: " + plan.refusal());
+                    h.assertValueEqual(plan.origin().getY(), floor + 1, "the ship's lowest layer");
+                    assertAsTheArrival(h, overworld, a, plan);
+                    flight[0] = Flights.launch(overworld, computer, order, null);
+                })
+                .thenWaitUntil(() -> FlightTests.landed(h, flight[0]))
+                .thenExecute(() -> {
+                    Flight.Result result = flight[0].result().join();
+                    h.assertValueEqual(result.level(), Optional.of(Level.NETHER), "where the ship arrived");
+                    BlockPos b = result.origin().orElseThrow();
+                    h.assertValueEqual(b.getY(), floor + 1, "the height it landed at");
+                    FlightTests.assertShip(h, nether, b);
+                    h.assertTrue(
+                            nether.getBlockState(site.atY(127)).is(Blocks.BEDROCK), "there is no roof over the ship");
+                    TestGasTanks.clear(a.offset(FlightTests.TANK));
+                    FlightTests.wipe(nether, FlightTests.box(b));
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A spot in the Nether with no room for the ship between its roof and its floor is refused before
+     * launch (#131): the only gaps are a block lower than the ship. A plan of any other spot is never
+     * on the roof.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = FlightTests.TIMEOUT)
+    public static void a_spot_in_the_nether_with_no_room_refuses_the_launch(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        ServerLevel nether = FlightTests.level(h, Level.NETHER);
+        BlockPos a = area(7);
+        BlockPos site = new BlockPos(2_104, 0, 2_056);
+        int height = FlightTests.box(a).getYSpan();
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    FlightTests.hold(h, overworld, FlightTests.box(a));
+                    FlightTests.hold(h, nether, layers(site, 0, 0));
+                })
+                .thenExecute(() -> {
+                    FlightTests.build(overworld, a);
+                    fill(nether, layers(site, 5, 122), Blocks.AIR);
+                    // One block in each of these layers is enough to leave no room between them.
+                    for (int y = 122; y > 4; y -= height) {
+                        nether.setBlock(site.atY(y), Blocks.NETHERRACK.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                    assertRefused(
+                            h,
+                            overworld,
+                            a,
+                            FlightOrder.land(NETHER, site.getX(), site.getZ()),
+                            FlightRefusal.NO_GROUND);
+                    ShuttleComputerBlockEntity computer = FlightTests.computer(h, overworld, a);
+                    for (int x = 2_200; x < 2_800; x += 200) {
+                        FlightPlan plan = Flights.plan(overworld, computer, FlightOrder.land(NETHER, x, 2_056));
+                        h.assertTrue(
+                                plan.destination().map(d -> d.maxY() < 127).orElse(true),
+                                "a landing at x " + x + " is on the roof: " + plan.destination());
+                    }
+                    TestGasTanks.clear(a.offset(FlightTests.TANK));
+                    FlightTests.wipe(overworld, FlightTests.box(a));
+                })
+                .thenSucceed();
+    }
+
+    /** Some layers of a landing site and the blocks around it. */
+    private static BoundingBox layers(BlockPos site, int minY, int maxY) {
+        int r = FlightTests.SIDE / 2 + 1;
+        return new BoundingBox(site.getX() - r, minY, site.getZ() - r, site.getX() + r, maxY, site.getZ() + r);
+    }
+
+    private static void fill(ServerLevel level, BoundingBox box, Block block) {
+        for (BlockPos p :
+                BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+            level.setBlock(p, block.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    // ---- Assertions ---------------------------------------------------------------------
 
     /** A ship's plan and launch are both refused, before any countdown, for the reason given. */
     private static void assertRefused(

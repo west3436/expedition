@@ -770,6 +770,8 @@ public final class FlightTests {
 
     /** Throws until a flight is over, and then unless the ship arrived. */
     static void landed(GameTestHelper h, Flight flight) {
+        // A sequence goes on after a step that failed, and anything but a failed assertion stops the server.
+        h.assertTrue(flight != null, "the ship was never launched");
         h.assertTrue(flight.result().isDone(), "the flight is " + flight.state());
         Flight.Result result = flight.result().join();
         h.assertTrue(result.arrived(), "the flight ended " + result);
