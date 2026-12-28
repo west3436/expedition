@@ -164,6 +164,35 @@ class BoxWalkTest {
         }
     }
 
+    @ParameterizedTest
+    @MethodSource("boxes")
+    void aWalkKnowsWhatItHasGivenAndTheLayerItIsAt(BoundingBox box) {
+        for (BoxWalk walk : List.of(
+                BoxWalk.topDown(box),
+                BoxWalk.ahead(box, new Vec3i(1, -1, 1)),
+                BoxWalk.ahead(box, new Vec3i(-1, 1, -1)))) {
+            Set<BlockPos> given = new HashSet<>();
+            BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+            int steps = 0;
+            while (walk.hasNext()) {
+                // Every position at a few steps, and at every step the ones about to change.
+                if (steps++ % 97 == 0) {
+                    for (BlockPos p : every(box)) {
+                        assertEquals(given.contains(p), walk.given(p), p + " before step " + steps);
+                    }
+                }
+                int layer = walk.layer();
+                BlockPos next = walk.next(at).immutable();
+                assertEquals(next.getY(), layer);
+                assertTrue(walk.given(next), next + " after it was given");
+                given.add(next);
+            }
+            for (BlockPos p : every(box)) {
+                assertTrue(walk.given(p), p + " after the walk");
+            }
+        }
+    }
+
     @Test
     void aWalkCanStopAnywhereAndCarryOn() {
         BoxWalk walk = BoxWalk.topDown(BOX);

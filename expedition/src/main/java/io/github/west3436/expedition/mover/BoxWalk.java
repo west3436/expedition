@@ -11,8 +11,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
  * x within a row.
  *
  * <p>{@link #topDown} walks the layers from the top: the order for a move whose two boxes don't
- * overlap. The source keeps its lower layers, which hold up what stands on them, until the last
- * tick of the move, and a column's heightmap drops one block at a time.
+ * overlap. The source keeps its lower layers, which hold up what stands on them, until the walk
+ * reaches them, and a column's heightmap drops one block at a time.
  *
  * <p>{@link #ahead} walks each axis from the end the offset points to, so that every position's
  * destination is walked, and so emptied, before the position itself: the order for a move whose
@@ -112,6 +112,34 @@ final class BoxWalk {
      */
     long remaining() {
         return size - walked;
+    }
+
+    /**
+     * The layer of the next position.
+     *
+     * @return its y; of no use once the walk is over
+     */
+    int layer() {
+        return y;
+    }
+
+    /**
+     * Whether the walk has already given a position.
+     *
+     * @param pos a position the walk gives, sooner or later
+     * @return true if {@link #next} has returned it
+     */
+    boolean given(BlockPos pos) {
+        if (done) {
+            return true;
+        }
+        if (pos.getY() != y) {
+            return stepY > 0 ? pos.getY() < y : pos.getY() > y;
+        }
+        if (pos.getZ() != z) {
+            return stepZ > 0 ? pos.getZ() < z : pos.getZ() > z;
+        }
+        return stepX > 0 ? pos.getX() < x : pos.getX() > x;
     }
 
     /**
