@@ -59,13 +59,15 @@ public final class ShipMover {
     private ShipMover() {}
 
     /**
-     * Listens for the server ticks that work the moves in progress.
+     * Listens for the server ticks that work the moves in progress, and for the hazards that people
+     * arriving with one are spared.
      *
      * @param gameBus NeoForge's game event bus
      */
     public static void register(IEventBus gameBus) {
         gameBus.addListener(ShipMover::onServerTick);
         gameBus.addListener(ShipMover::onServerStopping);
+        ArrivalAir.register(gameBus);
     }
 
     /**
@@ -135,6 +137,19 @@ public final class ShipMover {
     public static boolean isMoving(ServerLevel level, BlockPos pos) {
         for (MoveJob job : JOBS) {
             if (job.holds(level, pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a position is where a move is still setting its blocks down, before the cabin's air
+     * follows them.
+     */
+    static boolean isArriving(ServerLevel level, BlockPos pos) {
+        for (MoveJob job : JOBS) {
+            if (job.arriving(level, pos)) {
                 return true;
             }
         }
