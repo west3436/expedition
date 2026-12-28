@@ -119,9 +119,10 @@ public final class ExpeditionConfig {
         BUILDER.pop(2);
         BUILDER.comment(
                         "Nether and End portals. Both work as in vanilla by default. Turned off, a portal still lights,",
-                        "but entering it does nothing and a player is told why: a ship is the only way in. Only going",
-                        "in is stopped: leaving the Nether or the End by portal always works, as does the End's exit",
-                        "portal after the dragon, so nobody is stranded. Operators get no bypass.")
+                        "but entering it does nothing and a player is told why. A ship is then the only way into the",
+                        "Nether, and nothing leads into the End: ships can't reach it yet. Only going in is stopped:",
+                        "leaving the Nether or the End by portal always works, as does the End's exit portal after the",
+                        "dragon, so nobody is stranded. Operators get no bypass.")
                 .translation(KEY + "portals")
                 .push("portals");
     }
