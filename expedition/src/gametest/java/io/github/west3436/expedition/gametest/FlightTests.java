@@ -81,7 +81,7 @@ public final class FlightTests {
     static final double TIME_SCALE = 0.002;
 
     /** As the other far tests: a far chunk's entities load in real time, which can be slow. */
-    private static final int TIMEOUT = 20_000;
+    static final int TIMEOUT = 20_000;
 
     /** The tests of a cabin's pins on the ground, which wait out ZAS³'s minute once or twice. */
     private static final int PIN_TIMEOUT = 6_000;
@@ -101,13 +101,13 @@ public final class FlightTests {
             ResourceLocation.fromNamespaceAndPath("expedition", "moon"));
 
     /** The cabin's side, and its cells of air. */
-    private static final int SIDE = 5;
+    static final int SIDE = 5;
 
     private static final int CELLS = 27;
 
     private static final BlockPos COMPUTER = new BlockPos(2, SIDE, 2);
     private static final BlockPos THRUSTER = COMPUTER.south();
-    private static final BlockPos TANK = THRUSTER.east();
+    static final BlockPos TANK = THRUSTER.east();
 
     private static final GameProfile PILOT =
             new GameProfile(UUID.fromString("6f1c3a52-31a0-4c5e-9d0e-31a7c1a1e290"), "expedition_flight_pilot");
@@ -634,12 +634,12 @@ public final class FlightTests {
     }
 
     /** A test's area: chunk-aligned, inside the Overworld's square and far from the other tests'. */
-    private static BlockPos area(int index) {
+    static BlockPos area(int index) {
         return new BlockPos(-3_584 + 1_024 * index, 100, 3_584);
     }
 
     /** The ship's box, with its cabin's lowest corner at {@code corner}. */
-    private static BoundingBox box(BlockPos corner) {
+    static BoundingBox box(BlockPos corner) {
         // Up to the top of the computer, a 2 x 2 console on the roof.
         return BoundingBox.fromCorners(corner, corner.offset(SIDE - 1, SIDE + 1, SIDE - 1));
     }
@@ -653,7 +653,7 @@ public final class FlightTests {
      * Builds the ship: the cabin of Ship Hull, and on its roof the computer facing north, the thruster
      * south of it with its nozzle pointing south, and the tank east of the thruster, full.
      */
-    private static void build(ServerLevel level, BlockPos corner) {
+    static void build(ServerLevel level, BlockPos corner) {
         wipe(level, box(corner));
         BlockState hull = ExpeditionBlocks.SHIP_HULL.get().defaultBlockState();
         for (int x = 0; x < SIDE; x++) {
@@ -682,7 +682,7 @@ public final class FlightTests {
         }
     }
 
-    private static ShuttleComputerBlockEntity computer(GameTestHelper h, ServerLevel level, BlockPos corner) {
+    static ShuttleComputerBlockEntity computer(GameTestHelper h, ServerLevel level, BlockPos corner) {
         return computer(h, level, corner, true);
     }
 
@@ -699,7 +699,7 @@ public final class FlightTests {
     }
 
     /** The ship is at {@code corner}: its hull, computer, thruster and tank. */
-    private static void assertShip(GameTestHelper h, ServerLevel level, BlockPos corner) {
+    static void assertShip(GameTestHelper h, ServerLevel level, BlockPos corner) {
         h.assertTrue(
                 level.getBlockState(corner).is(ExpeditionBlocks.SHIP_HULL.get()),
                 "no hull at " + corner + " in " + level.dimension().location() + ": " + level.getBlockState(corner));
@@ -769,7 +769,7 @@ public final class FlightTests {
     }
 
     /** Throws until a flight is over, and then unless the ship arrived. */
-    private static void landed(GameTestHelper h, Flight flight) {
+    static void landed(GameTestHelper h, Flight flight) {
         h.assertTrue(flight.result().isDone(), "the flight is " + flight.state());
         Flight.Result result = flight.result().join();
         h.assertTrue(result.arrived(), "the flight ended " + result);
@@ -777,7 +777,7 @@ public final class FlightTests {
 
     // ---- Helpers ------------------------------------------------------------------------
 
-    private static ServerLevel level(GameTestHelper h, ResourceKey<Level> dimension) {
+    static ServerLevel level(GameTestHelper h, ResourceKey<Level> dimension) {
         ServerLevel level = h.getLevel().getServer().getLevel(dimension);
         if (level == null) {
             throw new GameTestAssertException("no " + dimension.location());
@@ -786,7 +786,7 @@ public final class FlightTests {
     }
 
     /** Loads the chunks around a box and keeps them loaded; throws until their entities have loaded. */
-    private static void hold(GameTestHelper h, ServerLevel level, BoundingBox box) {
+    static void hold(GameTestHelper h, ServerLevel level, BoundingBox box) {
         for (int x = (box.minX() - 1) >> 4; x <= (box.maxX() + 1) >> 4; x++) {
             for (int z = (box.minZ() - 1) >> 4; z <= (box.maxZ() + 1) >> 4; z++) {
                 ChunkPos c = new ChunkPos(x, z);
@@ -813,7 +813,7 @@ public final class FlightTests {
      * Takes every block out of a box, quietly. A computer's cabin pins come off first, as they would
      * if it were broken, so the cabin left open doesn't stay a zone.
      */
-    private static void wipe(ServerLevel level, BoundingBox box) {
+    static void wipe(ServerLevel level, BoundingBox box) {
         for (BlockPos p :
                 BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
             LevelChunk chunk = level.getChunkAt(p);

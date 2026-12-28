@@ -1,5 +1,6 @@
 package io.github.west3436.expedition.flight;
 
+import com.mojang.authlib.GameProfile;
 import io.github.west3436.expedition.transit.TransitTrip;
 import java.util.LinkedHashSet;
 import java.util.Optional;
@@ -64,8 +65,9 @@ public final class Flight {
     final BlockPos computer;
     final FlightOrder order;
 
+    /** Who launched it, online or not, or null if no player did. */
     @Nullable
-    final UUID pilot;
+    final GameProfile pilot;
 
     State state = State.COUNTDOWN;
     FlightPlan plan;
@@ -87,7 +89,7 @@ public final class Flight {
 
     final CompletableFuture<Result> result = new CompletableFuture<>();
 
-    Flight(ServerLevel level, BlockPos computer, FlightOrder order, @Nullable UUID pilot) {
+    Flight(ServerLevel level, BlockPos computer, FlightOrder order, @Nullable GameProfile pilot) {
         this.level = level;
         this.computer = computer.immutable();
         this.order = order;
