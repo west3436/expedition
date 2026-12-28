@@ -18,6 +18,7 @@ import io.github.west3436.expedition.registry.ExpeditionBlocks;
 import io.github.west3436.expedition.ship.BlockWeights;
 import io.github.west3436.expedition.ship.ComputerStatusPayload;
 import io.github.west3436.expedition.ship.ShipAreas;
+import io.github.west3436.expedition.ship.ShipComputers;
 import io.github.west3436.expedition.transit.Transits;
 import io.github.west3436.expedition.worldgen.ExpeditionWorldgen;
 import io.github.west3436.zas.api.ZasApi;
@@ -65,6 +66,7 @@ public final class ExpeditionMod {
         GasThrusters.register();
         GasFuels.register(NeoForge.EVENT_BUS);
         ShipAreas.register();
+        ShipComputers.register(NeoForge.EVENT_BUS);
     }
 
     private static void onCommonSetup(FMLCommonSetupEvent event) {

@@ -1,13 +1,17 @@
 package io.github.west3436.expedition.mover;
 
+import com.mojang.authlib.GameProfile;
 import io.github.west3436.expedition.api.space.Transit;
 import io.github.west3436.ss13.claim.ClaimCheck;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 
 /**
  * Refuses a move that a player started if it touches land the player may not build on, at either
@@ -21,12 +25,14 @@ import net.minecraft.world.level.ChunkPos;
  * the transit dimension, which is the mod's own, a slot per ship.
  *
  * <p>A move with no player, such as one from the console, has no claim check at all ({@link
- * MoveSettings#startedBy}).
+ * MoveSettings#startedBy}). One that outlasts its player's visit, such as a flight, is asked by
+ * their profile instead ({@link #ClaimMoveCheck(GameProfile)}).
  *
  * <p>Thread: server thread only.
  */
 public final class ClaimMoveCheck implements MoveCheck {
-    private final ClaimCheck claims;
+    /** The claim check to ask in a level. */
+    private final Function<ServerLevel, ClaimCheck> claims;
 
     /**
      * A check for a move a player started, by the server's own protection and other mods' events.
@@ -44,24 +50,33 @@ public final class ClaimMoveCheck implements MoveCheck {
      * @param claims the claim check for who started the move
      */
     public ClaimMoveCheck(ClaimCheck claims) {
-        this.claims = Objects.requireNonNull(claims, "claims");
+        Objects.requireNonNull(claims, "claims");
+        this.claims = level -> claims;
     }
 
     /**
-     * Who started the move.
+     * A check for a player who may leave before the move is made (#132). Each time it is asked, it
+     * asks for the player themself if they are online, or else for NeoForge's stand-in with their
+     * profile, whom spawn protection and claim mods know by its id.
      *
-     * @return the player
+     * @param player the profile of who started the move
      */
-    public ServerPlayer player() {
-        return claims.player();
+    public ClaimMoveCheck(GameProfile player) {
+        Objects.requireNonNull(player, "player");
+        this.claims = level -> {
+            ServerPlayer online = level.getServer().getPlayerList().getPlayer(player.getId());
+            return new ClaimCheck(online != null ? online : FakePlayerFactory.get(level, player));
+        };
     }
 
     @Override
     public Optional<String> check(MoveRequest request) {
         boolean refused = (!Transit.is(request.from())
-                        && !claims.mayBuild(request.from(), request.box(), ClaimCheck.Action.BREAK))
+                        && !claims.apply(request.from())
+                                .mayBuild(request.from(), request.box(), ClaimCheck.Action.BREAK))
                 || (!Transit.is(request.to())
-                        && !claims.mayBuild(request.to(), request.destination(), ClaimCheck.Action.PLACE));
+                        && !claims.apply(request.to())
+                                .mayBuild(request.to(), request.destination(), ClaimCheck.Action.PLACE));
         return refused ? Optional.of(MoveRefusal.CLAIMED) : Optional.empty();
     }
 
@@ -70,13 +85,15 @@ public final class ClaimMoveCheck implements MoveCheck {
     public List<Obstacle> obstacles(MoveRequest request) {
         List<Obstacle> found = new ArrayList<>();
         if (!Transit.is(request.from())) {
-            for (ChunkPos chunk : claims.refusedChunks(request.from(), request.box(), ClaimCheck.Action.BREAK)) {
+            for (ChunkPos chunk : claims.apply(request.from())
+                    .refusedChunks(request.from(), request.box(), ClaimCheck.Action.BREAK)) {
                 found.add(
                         new Obstacle.InChunk(MoveRefusal.CLAIMED, request.from().dimension(), chunk));
             }
         }
         if (!Transit.is(request.to())) {
-            for (ChunkPos chunk : claims.refusedChunks(request.to(), request.destination(), ClaimCheck.Action.PLACE)) {
+            for (ChunkPos chunk : claims.apply(request.to())
+                    .refusedChunks(request.to(), request.destination(), ClaimCheck.Action.PLACE)) {
                 found.add(new Obstacle.InChunk(MoveRefusal.CLAIMED, request.to().dimension(), chunk));
             }
         }

@@ -227,6 +227,13 @@ public final class MoveJob {
         return phase == Phase.WAITING && ticket != null && !ticket.begun().isDone();
     }
 
+    /** Gives a hand-over that hasn't begun its turn: once a server tick. */
+    void tickHandover() {
+        if (waiting()) {
+            ticket.tick();
+        }
+    }
+
     /**
      * The move's own budget for a tick, within the server's: new when the tick is, so that being
      * worked twice in one tick doesn't double it.
