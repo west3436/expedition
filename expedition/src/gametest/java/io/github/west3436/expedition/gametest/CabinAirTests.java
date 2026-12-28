@@ -221,6 +221,152 @@ public final class CabinAirTests {
     }
 
     /**
+     * Two moves back to back (#129): the second starts as soon as the first is over, while the room's
+     * air is still on its way, and into another dimension. It waits for the air and takes it along: the
+     * room arrives with what it held, never breached, and no air is left on the way.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void two_moves_back_to_back_keep_the_cabins_air(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        ServerLevel nether = level(h, Level.NETHER);
+        BlockPos a = area(5);
+        BlockPos b = a.offset(100, 0, 0);
+        BlockPos c = new BlockPos(a.getX(), 64, a.getZ());
+        Run run = new Run();
+        force(nether, box(c), true);
+        prepare(h, run, overworld, a, overworld, b)
+                .thenWaitUntil(() -> hold(h, nether, box(c)))
+                .thenExecute(() -> {
+                    wipe(nether, box(c));
+                    run.mark = BREACHED.size();
+                    run.job = ShipMover.start(new MoveRequest(overworld, box(a), overworld, b));
+                })
+                .thenWaitUntil(() -> h.assertTrue(run.job.isDone(), "the first move is still going"))
+                .thenExecute(() -> {
+                    MoveResult first = run.job.result().join();
+                    h.assertTrue(first.moved(), "the first move was refused: " + first.refusal());
+                    h.assertTrue(
+                            Relocations.isMoving(overworld, middle(b)),
+                            "the air arrived with the blocks, so the second move has nothing to wait for");
+                    run.relocatedMark = RELOCATED.size();
+                    run.job = ShipMover.start(new MoveRequest(overworld, box(b), nether, c));
+                })
+                .thenWaitUntil(() -> {
+                    h.assertTrue(run.job.isDone(), "the second move is still going");
+                    h.assertFalse(Relocations.isMoving(nether, middle(c)), "the room's air hasn't arrived");
+                })
+                .thenExecute(() -> {
+                    MoveResult second = run.job.result().join();
+                    h.assertTrue(second.moved(), "the second move was refused: " + second.refusal());
+                    ZoneInfo after = Atmospheres.zoneAt(nether, centre(c)).orElse(null);
+                    h.assertTrue(after != null, "the room arrived with no zone");
+                    same(h, run.before, after, "after two moves");
+                    for (BlockPos left : List.of(a, b)) {
+                        h.assertTrue(
+                                Atmospheres.zoneAt(overworld, centre(left)).isEmpty(),
+                                "the room's air was left at " + left);
+                    }
+                    noBreach(
+                            h,
+                            run,
+                            new Seen(overworld.dimension(), run.before.id()),
+                            new Seen(nether.dimension(), after.id()));
+                    wipe(overworld, box(a));
+                    wipe(overworld, box(b));
+                    wipe(nether, box(c));
+                    force(nether, box(c), false);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A room with a hole in its hull, moved again the moment ZAS³ says its air has arrived (#129).
+     * ZAS³ keeps such a zone paused until it has seen what the hole opens onto, and refuses a begin
+     * meanwhile, so the second move waits that out instead of being refused as {@code atmos_paused}.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void a_holed_cabin_moves_again_as_its_air_arrives(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        BlockPos a = area(6);
+        BlockPos b = a.offset(100, 0, 0);
+        Run run = new Run();
+        prepare(h, run, overworld, a, overworld, b)
+                .thenExecute(() -> {
+                    // Holed as the move starts, so the air leaves whole and arrives in a holed room.
+                    overworld.setBlock(
+                            a.offset(0, SIDE / 2, SIDE / 2), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    run.job = ShipMover.start(new MoveRequest(overworld, box(a), overworld, b));
+                })
+                .thenWaitUntil(() -> {
+                    h.assertTrue(run.job.isDone(), "the first move is still going");
+                    h.assertFalse(Relocations.isMoving(overworld, middle(b)), "the room's air hasn't arrived");
+                })
+                .thenExecute(() -> {
+                    MoveResult first = run.job.result().join();
+                    h.assertTrue(first.moved(), "the first move was refused: " + first.refusal());
+                    ZoneInfo there = Atmospheres.zoneAt(overworld, centre(b)).orElse(null);
+                    h.assertTrue(
+                            there != null && there.paused(),
+                            "the zone isn't paused, so the second move has nothing to wait for: " + there);
+                    run.job = ShipMover.start(new MoveRequest(overworld, box(b), overworld, a));
+                })
+                .thenWaitUntil(() -> {
+                    h.assertTrue(run.job.isDone(), "the second move is still going");
+                    h.assertFalse(Relocations.isMoving(overworld, middle(a)), "the room's air hasn't arrived back");
+                })
+                .thenExecute(() -> {
+                    MoveResult second = run.job.result().join();
+                    h.assertTrue(second.moved(), "the second move was refused: " + second.refusal());
+                    wipe(overworld, box(a));
+                    wipe(overworld, box(b));
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A hand-over cancelled while it waits for another mover to let go of the room: it is over at
+     * once, and the room is as it was, with no pin left on it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TIMEOUT)
+    public static void a_handover_cancelled_while_it_waits_leaves_the_air(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        BlockPos a = area(7);
+        BlockPos b = a.offset(100, 0, 0);
+        Run run = new Run();
+        RelocationTicket[] other = new RelocationTicket[1];
+        CompletableFuture<?>[] released = new CompletableFuture<?>[1];
+        prepare(h, run, overworld, a, overworld, b)
+                .thenExecute(() -> {
+                    run.mark = BREACHED.size();
+                    other[0] = Relocations.begin(
+                            overworld, box(a), SourceId.of(ExpeditionMod.MOD_ID, "gametest/another_mover"));
+                    run.ticket = ZasRelocationHandover.INSTANCE.begin(overworld, box(a));
+                    run.ticket.tick();
+                    boolean waited = !run.ticket.begun().isDone() && Relocations.isMoving(overworld, middle(a));
+                    run.ticket.cancel();
+                    // Before anything can fail, as the steps after this one run all the same.
+                    released[0] = Relocations.cancel(other[0]);
+                    h.assertTrue(waited, "the hand-over didn't wait for the other mover");
+                    h.assertTrue(run.ticket.ended().isDone(), "the cancelled hand-over isn't over");
+                    Optional<String> began = run.ticket.begun().getNow(Optional.of("nothing yet"));
+                    h.assertTrue(
+                            began.equals(Optional.of(MoveRefusal.ATMOS_ENDED)),
+                            "the cancelled hand-over's begin says " + began);
+                })
+                .thenWaitUntil(() -> h.assertTrue(released[0].isDone(), "the other mover's cancel is pending"))
+                .thenExecute(() -> {
+                    run.ticket.tick();
+                    h.assertTrue(run.ticket.ticket() == null, "the cancelled hand-over began: " + run.ticket);
+                })
+                .thenWaitUntil(() -> stayed(h, run, overworld, a, b))
+                .thenExecute(() -> {
+                    wipe(overworld, box(a));
+                    wipe(overworld, box(b));
+                })
+                .thenSucceed();
+    }
+
+    /**
      * Every begin that didn't take refuses the move: a move that went ahead without ZAS³'s begin
      * would vent the cabin and leave ZAS³'s device links unre-based (#10). Only {@code BEGUN}, and
      * {@code ABSENT} without ZAS³, let it go, and each refusal is a code with a message.
