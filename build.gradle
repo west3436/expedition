@@ -8,9 +8,9 @@
 //   io.github.west3436.ss13.credits      this project: checkCredits, which check runs (Python 3)
 plugins {
     id 'net.neoforged.moddev' version '2.0.148' apply false
-    id 'io.github.west3436.ss13.conventions' version '0.3.0' apply false
-    id 'io.github.west3436.ss13.api' version '0.3.0' apply false
-    id 'io.github.west3436.ss13.credits' version '0.3.0'
+    id 'io.github.west3436.ss13.conventions' version '0.3.4' apply false
+    id 'io.github.west3436.ss13.api' version '0.3.4' apply false
+    id 'io.github.west3436.ss13.credits' version '0.3.4'
 }
 
 subprojects {

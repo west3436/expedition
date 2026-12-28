@@ -18,7 +18,7 @@ permissions:
 jobs:
   publish:
     name: Publish the API
-    uses: west3436/ss13-framework/.github/workflows/shared-publish.yml@v0.3.0
+    uses: west3436/ss13-framework/.github/workflows/shared-publish.yml@v0.3.4
     with:
       tag: ${{ inputs.tag }}
       publish: ":expedition-api:publishAndReleaseToMavenCentral"

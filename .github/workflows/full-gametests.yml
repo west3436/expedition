@@ -15,7 +15,7 @@ permissions:
 jobs:
   gametests:
     name: GameTests of every project
-    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.0
+    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.4
     with:
       task: runGameTestServer
       # Expedition's GameTests must be among those that ran.
