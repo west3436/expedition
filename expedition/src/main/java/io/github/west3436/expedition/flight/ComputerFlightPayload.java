@@ -88,7 +88,7 @@ public record ComputerFlightPayload(BlockPos pos, boolean launch, FlightOrder or
                     ? flight.plan().message(planet)
                     : Component.translatable("expedition.flight.launching", planet);
         } else {
-            notice = Flights.plan(level, computer, payload.order()).message(planet);
+            notice = Flights.plan(level, computer, payload.order(), player).message(planet);
         }
         PacketDistributor.sendToPlayer(
                 player,

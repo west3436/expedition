@@ -11,6 +11,7 @@ import java.util.function.Function;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 
 /**
@@ -74,10 +75,19 @@ public final class ClaimMoveCheck implements MoveCheck {
         boolean refused = (!Transit.is(request.from())
                         && !claims.apply(request.from())
                                 .mayBuild(request.from(), request.box(), ClaimCheck.Action.BREAK))
-                || (!Transit.is(request.to())
-                        && !claims.apply(request.to())
-                                .mayBuild(request.to(), request.destination(), ClaimCheck.Action.PLACE));
+                || !mayArrive(request.to(), request.destination());
         return refused ? Optional.of(MoveRefusal.CLAIMED) : Optional.empty();
+    }
+
+    /**
+     * Whether the player may set a ship down somewhere, whatever they may do where it leaves from.
+     *
+     * @param to the level it arrives in
+     * @param destination the box it arrives in
+     * @return false if a move there is refused as {@link MoveRefusal#CLAIMED}
+     */
+    public boolean mayArrive(ServerLevel to, BoundingBox destination) {
+        return Transit.is(to) || claims.apply(to).mayBuild(to, destination, ClaimCheck.Action.PLACE);
     }
 
     /** Each chunk at either end where the player may not build, as {@link Obstacle.InChunk}. */

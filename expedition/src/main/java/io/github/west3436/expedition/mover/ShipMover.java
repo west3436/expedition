@@ -36,8 +36,9 @@ import org.slf4j.Logger;
  * ceiling for one, an overlap with a move in progress, a destination outside its level's world
  * border, a chunk at either end (or a block beyond) or the entities of a box's chunks not loaded, a
  * block in the {@link ExpeditionTags#IMMOVABLE immovable} tag in the box, or something in the way at
- * the destination. A move never destroys a block: only air and replaceable blocks, such as grass and
- * snow layers, are written over. {@link #dryRun} lists every obstacle without moving anything.
+ * the destination. A move destroys nothing anyone would miss: only air, replaceable blocks, such as
+ * grass and snow layers, and small natural plants ({@link ExpeditionTags#CRUSHABLE}) are written over,
+ * without drops. {@link #dryRun} lists every obstacle without moving anything.
  *
  * <p>Thread: server thread only.
  */
@@ -123,6 +124,35 @@ public final class ShipMover {
      */
     public static boolean insideBuildHeight(ServerLevel level, BoundingBox box) {
         return !level.isOutsideBuildHeight(box.minY()) && !level.isOutsideBuildHeight(box.maxY());
+    }
+
+    /**
+     * Whether every block of a box is inside a level's world border. A move to one that isn't is
+     * refused as {@link MoveRefusal#OUTSIDE_BORDER}.
+     *
+     * @param level the level
+     * @param box the box
+     * @return false if any of it is outside
+     */
+    public static boolean insideBorder(ServerLevel level, BoundingBox box) {
+        return ObstacleScan.insideBorder(level.getWorldBorder(), box);
+    }
+
+    /**
+     * Why a ship that flies from its box to its destination couldn't arrive there, if it arrived now:
+     * the world border, or something in the way ({@link MoveRefusal#OUTSIDE_BORDER}, {@link
+     * MoveRefusal#BLOCKED}), as {@link #start} would refuse the arrival (#130). The ship is taken to
+     * have left: its own blocks and entities aren't in its way. What passes by itself, such as another
+     * move in progress there, isn't a reason.
+     *
+     * <p>It loads no chunk: a block in a chunk that isn't loaded, or an entity that isn't, isn't seen.
+     *
+     * @param flight the ship's box where it is, and where it would arrive
+     * @return the refusal, or empty if nothing is in the way
+     */
+    public static Optional<String> arrivalRefusal(MoveRequest flight) {
+        requireServerThread(flight.to().getServer(), "arrivalRefusal");
+        return ObstacleScan.arrival(flight);
     }
 
     /**

@@ -15,14 +15,15 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
  */
 public record ShipSurvey(double mass, int blocks, int blockEntities) {
     /**
-     * Whether a block is solid: not air, and not anything a placed block replaces, such as water
-     * and lava, fire, grass, snow layers or vines. A move never writes over a solid block.
+     * Whether a block is solid: not air, not anything a placed block replaces, such as water and
+     * lava, fire, grass, snow layers or vines, and not a small plant a ship crushes ({@link
+     * ExpeditionTags#CRUSHABLE}). A move never writes over a solid block.
      *
      * @param state the block
      * @return true if it is solid
      */
     public static boolean isSolid(BlockState state) {
-        return !state.isAir() && !state.canBeReplaced();
+        return !state.isAir() && !state.canBeReplaced() && !state.is(ExpeditionTags.CRUSHABLE);
     }
 
     /**

@@ -16,5 +16,14 @@ public final class ExpeditionTags {
     public static final TagKey<Block> IMMOVABLE =
             TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(ExpeditionMod.MOD_ID, "immovable"));
 
+    /**
+     * {@code expedition:crushable}: small natural plants, such as flowers, saplings and mushrooms,
+     * that an arriving ship writes over, without drops, as it does the grass and snow a placed block
+     * replaces (#130). Any other block that can't be replaced, such as a torch or a crop, refuses the
+     * move as {@link MoveRefusal#BLOCKED}. Pack makers may change it.
+     */
+    public static final TagKey<Block> CRUSHABLE =
+            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(ExpeditionMod.MOD_ID, "crushable"));
+
     private ExpeditionTags() {}
 }
