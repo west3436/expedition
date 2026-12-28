@@ -3,10 +3,12 @@ package io.github.west3436.expedition.client;
 import io.github.west3436.expedition.api.planet.Planet;
 import io.github.west3436.expedition.flight.ComputerFlightPayload;
 import io.github.west3436.expedition.flight.FlightOrder;
+import io.github.west3436.expedition.flight.FlightRefusal;
 import io.github.west3436.expedition.flight.Flights;
 import io.github.west3436.expedition.ship.ComputerActionPayload;
 import io.github.west3436.expedition.ship.ComputerStatusPayload;
 import io.github.west3436.expedition.ship.ShipBox;
+import io.github.west3436.expedition.ship.ShipComputers;
 import io.github.west3436.expedition.ship.ShipStatus;
 import io.github.west3436.ss13.client.tgui.DeviceParts;
 import io.github.west3436.ss13.client.tgui.TguiWindow;
@@ -26,6 +28,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -39,9 +42,12 @@ import org.lwjgl.glfw.GLFW;
  *       time, and a button that fits it to the blocks joined to the computer.
  *   <li><b>Flight:</b> the flight controls (#29): a destination planet, a column of its surface,
  *       landing or orbit, and a cruise speed. Plot shows what the flight would take, or why it can't
- *       go, and Launch flies it. Only the owner or an operator may launch; the server says so to
- *       anyone else.
+ *       go, and Launch flies it.
  * </ul>
+ *
+ * <p>Only the ship's owner or an operator may rename it, change its box or launch it, and no one may
+ * change the box while it counts down to launch. A control that would be refused is dark red with a
+ * padlock, and pointing at it says why; the server refuses it whatever the window shows.
  *
  * <p>Under every tab are the box's problems, if it has any, and the server's last word, such as what
  * a plot found. The world behind the window stays clear, so the pilot sees the outline of the box
@@ -63,8 +69,22 @@ public final class ShuttleComputerScreen extends TguiWindow {
     private static final List<Component> TABS = List.of(text("tab.ship"), text("tab.box"), text("flight"));
     private static final List<Component> ARRIVALS = List.of(text("flight.ground"), text("flight.orbit"));
 
+    /** How often, in ticks, the window asks whether a countdown is over, as the server doesn't say. */
+    private static final int LAUNCHING_REFRESH = 20;
+
+    /** How much wider a button that fits its label is for a padlock. */
+    private static final int LOCK_WIDTH = 8;
+
     private final BlockPos pos;
     private ShipStatus status;
+
+    /** Whether the player may rename the ship, change its box and launch it. */
+    private boolean mayChange;
+
+    /** Whether the ship was counting down to launch when the server last said. */
+    private boolean launching;
+
+    private int refreshIn = LAUNCHING_REFRESH;
     private Optional<Component> notice = Optional.empty();
     private int tab;
 
@@ -84,11 +104,10 @@ public final class ShuttleComputerScreen extends TguiWindow {
     private int planetIndex;
     private boolean orbit;
 
-    private ShuttleComputerScreen(BlockPos pos, ShipStatus status) {
+    private ShuttleComputerScreen(ComputerStatusPayload payload) {
         super(Component.translatable("block.expedition.shuttle_computer"), WIDTH);
-        this.pos = pos;
-        this.status = status;
-        nameField.setValue(status.name());
+        this.pos = payload.pos();
+        update(payload);
         loadPlanets();
     }
 
@@ -100,16 +119,38 @@ public final class ShuttleComputerScreen extends TguiWindow {
     public static void accept(ComputerStatusPayload payload) {
         Minecraft minecraft = Minecraft.getInstance();
         if (payload.open()) {
-            minecraft.setScreen(new ShuttleComputerScreen(payload.pos(), payload.status()));
+            minecraft.setScreen(new ShuttleComputerScreen(payload));
         } else if (minecraft.screen instanceof ShuttleComputerScreen screen && screen.pos.equals(payload.pos())) {
-            screen.status = payload.status();
-            if (!screen.nameField.typing()) {
-                screen.nameField.setValue(payload.status().name());
-            }
-            if (payload.notice().isPresent()) {
-                screen.notice = payload.notice();
-            }
+            screen.update(payload);
         }
+    }
+
+    private void update(ComputerStatusPayload payload) {
+        status = payload.status();
+        mayChange = payload.mayChange();
+        launching = payload.launching();
+        if (!mayChange) {
+            nameField.setTyping(false);
+        }
+        if (!nameField.typing()) {
+            nameField.setValue(status.name());
+        }
+        if (payload.notice().isPresent()) {
+            notice = payload.notice();
+        }
+    }
+
+    /** Why the box can't change now, or null if it can. */
+    private @Nullable Component boxRefusal() {
+        return !mayChange
+                ? Component.translatable(ShipComputers.BOX_NOT_OWNER)
+                : launching ? Component.translatable(ShipComputers.BOX_LAUNCHING) : null;
+    }
+
+    /** Why the ship can't launch now, or null if it can be asked to. */
+    private @Nullable Component launchRefusal() {
+        String refusal = !mayChange ? FlightRefusal.NOT_OWNER : launching ? FlightRefusal.LAUNCHING : null;
+        return refusal == null ? null : Component.translatable("expedition.move.refusal." + refusal);
     }
 
     /**
@@ -202,8 +243,23 @@ public final class ShuttleComputerScreen extends TguiWindow {
         DeviceParts.label(ui, text("name"), labelX, row, Ui.BUTTON_HEIGHT);
         Component rename = text("rename");
         int renameWidth = ui.buttonWidth(rename);
-        field(ui, nameField, valueX, row, right - renameWidth - 2 - valueX, text("unnamed"));
-        ui.button(right - renameWidth, row, renameWidth, Ui.BUTTON_HEIGHT, rename, Tone.DEFAULT, this::rename);
+        if (mayChange) {
+            field(ui, nameField, valueX, row, right - renameWidth - 2 - valueX, text("unnamed"));
+            ui.button(right - renameWidth, row, renameWidth, Ui.BUTTON_HEIGHT, rename, Tone.DEFAULT, this::rename);
+        } else {
+            renameWidth += LOCK_WIDTH;
+            boolean unnamed = status.name().isEmpty();
+            Component name = unnamed ? text("unnamed") : Component.literal(status.name());
+            name = ui.fit(name, Face.BODY, right - renameWidth - 2 - valueX);
+            ui.line(name, valueX, row, Ui.BUTTON_HEIGHT, unnamed ? Ui.DIM : Ui.WHITE, Face.BODY);
+            blocked(
+                    ui,
+                    right - renameWidth,
+                    row,
+                    renameWidth,
+                    rename,
+                    Component.translatable(ShipComputers.RENAME_NOT_OWNER));
+        }
         row += Ui.BUTTON_ROW;
         DeviceParts.label(ui, text("owner"), labelX, row, Ui.BUTTON_HEIGHT);
         if (status.owner().isEmpty()) {
@@ -255,23 +311,33 @@ public final class ShuttleComputerScreen extends TguiWindow {
         int row = ui.section(x, y, w, height, title) + 2;
         String unit = text("blocks").getString();
         int[] distances = status.box().distances();
+        Component refusal = boxRefusal();
         for (int i = 0; i < SIDES.length; i++) {
             int side = i;
             DeviceParts.label(ui, text("side." + SIDES[i]), labelX, row, Ui.BUTTON_HEIGHT);
-            ui.stepper(
-                    valueX,
-                    row,
-                    valueW,
-                    Component.literal(String.valueOf(distances[i])),
-                    Ui.WHITE,
-                    DeviceParts.SMALL_STEPS,
-                    unit,
-                    step -> step(side, DeviceParts.SMALL_STEPS[step]),
-                    null,
-                    null);
+            Component distance = Component.literal(String.valueOf(distances[i]));
+            if (refusal == null) {
+                ui.stepper(
+                        valueX,
+                        row,
+                        valueW,
+                        distance,
+                        Ui.WHITE,
+                        DeviceParts.SMALL_STEPS,
+                        unit,
+                        step -> step(side, DeviceParts.SMALL_STEPS[step]),
+                        null,
+                        null);
+            } else {
+                blockedStepper(ui, valueX, row, valueW, distance, refusal);
+            }
             row += Ui.BUTTON_ROW;
         }
         int fitWidth = w - 2 * Ui.PAD;
+        if (refusal != null) {
+            blocked(ui, labelX, row, fitWidth, text("fit"), refusal);
+            return y + height;
+        }
         ui.button(
                 labelX,
                 row,
@@ -353,16 +419,57 @@ public final class ShuttleComputerScreen extends TguiWindow {
                 text("flight.plot"),
                 Tone.DEFAULT,
                 canFly ? () -> sendFlight(false) : null);
-        ui.button(
-                right - half,
-                row,
-                half,
-                Ui.BUTTON_HEIGHT,
-                text("flight.launch"),
-                Tone.CAUTION,
-                canFly ? () -> sendFlight(true) : null);
-        ui.tooltip(right - half, row, half, Ui.BUTTON_HEIGHT, text("flight.launch.tooltip"));
+        Component refusal = launchRefusal();
+        if (refusal == null) {
+            ui.button(
+                    right - half,
+                    row,
+                    half,
+                    Ui.BUTTON_HEIGHT,
+                    text("flight.launch"),
+                    Tone.CAUTION,
+                    canFly ? () -> sendFlight(true) : null);
+        } else {
+            blocked(ui, right - half, row, half, text("flight.launch"), refusal);
+        }
         return y + height;
+    }
+
+    /** A button that would be refused: dark red with a padlock, and a tooltip that says why. */
+    private static void blocked(Ui ui, int x, int y, int w, Component label, Component why) {
+        // The label is centred in what the padlock leaves.
+        ui.button(x, y, w, Ui.BUTTON_HEIGHT, Component.empty(), Tone.DANGER, null);
+        ui.lineCentred(label, x + LOCK_WIDTH, w - LOCK_WIDTH, y, Ui.BUTTON_HEIGHT, Ui.DIM, Face.BODY);
+        ui.lock(x + 3, y + 2, Ui.DIM);
+        ui.tooltip(x, y, w, Ui.BUTTON_HEIGHT, why);
+    }
+
+    /** A box's side that can't change: a stepper as {@link Ui#stepper} lays it out, its steps blocked. */
+    private static void blockedStepper(Ui ui, int x, int y, int w, Component value, Component why) {
+        String[] steps = DeviceParts.SMALL_STEPS;
+        int left = x;
+        int right = x + w;
+        for (int i = steps.length - 1; i >= steps.length / 2; i--) {
+            Component step = ui.stepLabel(steps[i]);
+            int stepWidth = stepWidth(ui, step);
+            right -= stepWidth;
+            ui.button(right, y, stepWidth, Ui.BUTTON_HEIGHT, step, Tone.DANGER, null);
+            right--;
+        }
+        for (int i = 0; i < steps.length / 2; i++) {
+            Component step = ui.stepLabel(steps[i]);
+            int stepWidth = stepWidth(ui, step);
+            ui.button(left, y, stepWidth, Ui.BUTTON_HEIGHT, step, Tone.DANGER, null);
+            left += stepWidth + 1;
+        }
+        ui.lock(left + 3, y + 2, Ui.DIM);
+        ui.lineCentred(value, left, right + 1 - left, y, Ui.BUTTON_HEIGHT, Ui.WHITE, Face.BOLD);
+        ui.tooltip(x, y, w, Ui.BUTTON_HEIGHT, why);
+    }
+
+    /** How wide {@link Ui#stepper} makes a step's button. */
+    private static int stepWidth(Ui ui, Component step) {
+        return (int) Math.ceil(ui.width(step, Face.BODY)) + 5;
     }
 
     /** The box's problems and the server's last word, under every tab. Returns where they end. */
@@ -498,6 +605,9 @@ public final class ShuttleComputerScreen extends TguiWindow {
         var player = Minecraft.getInstance().player;
         if (player == null || player.distanceToSqr(pos.getCenter()) > 64) {
             onClose();
+        } else if (launching && --refreshIn <= 0) {
+            refreshIn = LAUNCHING_REFRESH;
+            send(ComputerActionPayload.of(pos, ComputerActionPayload.Action.REFRESH));
         }
     }
 

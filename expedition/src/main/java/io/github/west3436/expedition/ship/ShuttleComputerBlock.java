@@ -83,11 +83,7 @@ public final class ShuttleComputerBlock extends ConsoleBlock {
         if (level instanceof ServerLevel server
                 && player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(origin) instanceof ShuttleComputerBlockEntity computer) {
-            // A computer no one placed, such as one SS13 Framework built from a computer frame, is
-            // the first user's.
-            if (computer.owner().isEmpty()) {
-                computer.setOwner(player.getUUID(), player.getGameProfile().getName());
-            }
+            ShipComputers.claim(computer, player);
             ShipComputers.open(serverPlayer, server, computer);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
