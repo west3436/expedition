@@ -9,8 +9,10 @@ import io.github.west3436.expedition.drive.Plot;
 import io.github.west3436.expedition.drive.ShipDrives;
 import io.github.west3436.expedition.drive.ThrustModel;
 import io.github.west3436.expedition.drive.Trip;
+import io.github.west3436.expedition.flight.Flights;
 import io.github.west3436.expedition.mover.MoveRefusal;
 import io.github.west3436.expedition.mover.ShipMover;
+import io.github.west3436.ss13.api.label.Labels;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -31,11 +33,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
@@ -53,6 +61,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
  *   <li>{@link #burn}: takes a departure's fuel from the ship's supplies, once the plot is
  *       feasible.
  * </ul>
+ *
+ * <p>These change the ship for whoever calls them. What a player asks comes through {@link #handle}
+ * or a name tag, which first ask {@link #refusal} whether they may.
  */
 public final class ShipComputers {
     /**
@@ -64,6 +75,17 @@ public final class ShipComputers {
 
     /** A refusal: another ship's box overlaps this one, so neither may move. */
     public static final String OVERLAP = "ship_overlap";
+
+    private static final String REFUSAL = "expedition.shuttle_computer.refusal.";
+
+    /** Why a player who neither owns the ship nor is an operator may not rename it. */
+    public static final String RENAME_NOT_OWNER = REFUSAL + "rename";
+
+    /** Why the same player may not set or fit its box. */
+    public static final String BOX_NOT_OWNER = REFUSAL + "box";
+
+    /** Why no one may set or fit the box of a ship counting down to launch. */
+    public static final String BOX_LAUNCHING = REFUSAL + "box_launching";
 
     /** How far from the computer fitting the box looks, in blocks, on each axis. */
     public static final int FIT_REACH = 128;
@@ -79,6 +101,16 @@ public final class ShipComputers {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private ShipComputers() {}
+
+    /**
+     * Listens on the game bus.
+     *
+     * @param gameBus NeoForge's game event bus
+     */
+    public static void register(IEventBus gameBus) {
+        // Ahead of SS13 Framework's own listener, which labels a device for anyone.
+        gameBus.addListener(EventPriority.HIGH, ShipComputers::onNameTag);
+    }
 
     static void track(ShuttleComputerBlockEntity computer) {
         LOADED.computeIfAbsent(
@@ -399,6 +431,75 @@ public final class ShipComputers {
         return Optional.of(count);
     }
 
+    // ---- Who may change a ship ----------------------------------------------------------
+
+    /**
+     * Makes a computer no one owns a player's: one built from a computer frame, placed by a command
+     * or saved without an owner is the first user's, so there is always someone who may change the
+     * ship. One that has an owner keeps them.
+     *
+     * @param computer the computer
+     * @param player who is using it
+     */
+    static void claim(ShuttleComputerBlockEntity computer, Player player) {
+        if (computer.owner().isEmpty()) {
+            computer.setOwner(player.getUUID(), player.getGameProfile().getName());
+        }
+    }
+
+    /**
+     * Why a player may not do something to a computer's ship. Only those who may launch it ({@link
+     * Flights#mayLaunch}), its owner and operators, may rename it, set its box or fit it, and while
+     * it counts down to launch no one may change its box, as the plan is worked out again at
+     * lift-off with whatever box it finds. Anyone may read its status.
+     *
+     * @param level the computer's level
+     * @param computer the computer
+     * @param player the player
+     * @param action what they want to do
+     * @return what to tell them, or empty if they may
+     */
+    public static Optional<Component> refusal(
+            ServerLevel level,
+            ShuttleComputerBlockEntity computer,
+            ServerPlayer player,
+            ComputerActionPayload.Action action) {
+        if (action == ComputerActionPayload.Action.REFRESH) {
+            return Optional.empty();
+        }
+        boolean rename = action == ComputerActionPayload.Action.RENAME;
+        if (!Flights.mayLaunch(computer, player)) {
+            return Optional.of(Component.translatable(rename ? RENAME_NOT_OWNER : BOX_NOT_OWNER));
+        }
+        if (!rename && Flights.launching(level, computer.getBlockPos())) {
+            return Optional.of(Component.translatable(BOX_LAUNCHING));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Refuses a name tag used on a computer by a player who may not rename its ship, and tells them
+     * why: the ship's name is the computer's label, which SS13 Framework lets any player set with a
+     * tag. Only the server knows the owner, so it alone refuses.
+     */
+    private static void onNameTag(PlayerInteractEvent.RightClickBlock event) {
+        if (!event.getItemStack().is(Items.NAME_TAG)
+                || !(event.getEntity() instanceof ServerPlayer player)
+                || player.isSpectator()
+                || !(event.getLevel() instanceof ServerLevel level)
+                || !(Labels.at(level, event.getPos()) instanceof ShuttleComputerBlockEntity computer)
+                // A blank tag on a ship with no name labels nothing: the click opens the window.
+                || (Labels.of(event.getItemStack()).isEmpty() && computer.name().isEmpty())) {
+            return;
+        }
+        claim(computer, player);
+        refusal(level, computer, player, ComputerActionPayload.Action.RENAME).ifPresent(why -> {
+            player.displayClientMessage(why, true);
+            event.setCancellationResult(InteractionResult.FAIL);
+            event.setCanceled(true);
+        });
+    }
+
     // ---- The window ---------------------------------------------------------------------
 
     /**
@@ -409,26 +510,59 @@ public final class ShipComputers {
      * @param computer the computer
      */
     public static void open(ServerPlayer player, ServerLevel level, ShuttleComputerBlockEntity computer) {
-        PacketDistributor.sendToPlayer(
-                player,
-                new ComputerStatusPayload(computer.getBlockPos(), true, status(level, computer), Optional.empty()));
+        send(player, level, computer, true, Optional.empty());
     }
 
     /**
-     * Does what a player asked of a computer from its window, then sends them its status again. A
-     * player too far from the computer, or in another level, is ignored.
+     * Sends a player a computer's status as it is now, for the window they have open on it.
+     *
+     * @param player the player
+     * @param level the computer's level
+     * @param computer the computer
+     * @param notice what came of what they asked, if there is anything to say
+     */
+    public static void update(
+            ServerPlayer player, ServerLevel level, ShuttleComputerBlockEntity computer, Optional<Component> notice) {
+        send(player, level, computer, false, notice);
+    }
+
+    private static void send(
+            ServerPlayer player,
+            ServerLevel level,
+            ShuttleComputerBlockEntity computer,
+            boolean open,
+            Optional<Component> notice) {
+        PacketDistributor.sendToPlayer(
+                player,
+                new ComputerStatusPayload(
+                        computer.getBlockPos(),
+                        open,
+                        status(level, computer),
+                        Flights.mayLaunch(computer, player),
+                        Flights.launching(level, computer.getBlockPos()),
+                        notice));
+    }
+
+    /**
+     * Does what a player asked of a computer from its window, unless they may not ({@link #refusal}),
+     * then sends them its status again, with why if it was refused. A player too far from the
+     * computer, or in another level, is ignored.
      *
      * @param player the player
      * @param action what they asked
      */
-    static void handle(ServerPlayer player, ComputerActionPayload action) {
+    public static void handle(ServerPlayer player, ComputerActionPayload action) {
         if (!(player.level() instanceof ServerLevel level)
                 || !level.isLoaded(action.pos())
                 || !(level.getBlockEntity(action.pos()) instanceof ShuttleComputerBlockEntity computer)
                 || player.distanceToSqr(action.pos().getCenter()) > REACH * REACH) {
             return;
         }
-        Optional<Component> notice = Optional.empty();
+        Optional<Component> notice = refusal(level, computer, player, action.action());
+        if (notice.isPresent()) {
+            update(player, level, computer, notice);
+            return;
+        }
         switch (action.action()) {
             case RENAME -> rename(computer, action.name());
             case SET_BOX -> setBox(computer, action.box());
@@ -438,7 +572,6 @@ public final class ShipComputers {
                         .orElseGet(() -> Component.translatable("expedition.shuttle_computer.fit.too_large")));
             case REFRESH -> {}
         }
-        PacketDistributor.sendToPlayer(
-                player, new ComputerStatusPayload(action.pos(), false, status(level, computer), notice));
+        update(player, level, computer, notice);
     }
 }

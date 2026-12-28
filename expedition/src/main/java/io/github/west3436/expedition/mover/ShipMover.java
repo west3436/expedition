@@ -294,6 +294,9 @@ public final class ShipMover {
         MinecraftServer server = event.getServer();
         TickBudget shared = serverBudget(server);
         for (MoveJob job : List.copyOf(JOBS)) {
+            job.tickHandover();
+        }
+        for (MoveJob job : List.copyOf(JOBS)) {
             if (shared.spent(System.nanoTime())) {
                 break;
             }

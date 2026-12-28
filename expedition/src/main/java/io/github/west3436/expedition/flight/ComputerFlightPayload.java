@@ -14,7 +14,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
@@ -90,9 +89,6 @@ public record ComputerFlightPayload(BlockPos pos, boolean launch, FlightOrder or
         } else {
             notice = Flights.plan(level, computer, payload.order(), player).message(planet);
         }
-        PacketDistributor.sendToPlayer(
-                player,
-                new ComputerStatusPayload(
-                        payload.pos(), false, ShipComputers.status(level, computer), Optional.of(notice)));
+        ShipComputers.update(player, level, computer, Optional.of(notice));
     }
 }
