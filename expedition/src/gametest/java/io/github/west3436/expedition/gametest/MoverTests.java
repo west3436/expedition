@@ -104,6 +104,12 @@ public final class MoverTests {
     private static final Vec3 PIG = new Vec3(2.5, 1, 2.5);
     private static final float PIG_HEALTH = 7;
     private static final int COOK_TIME = 77;
+    /**
+     * Longer than an ingot's own 200, so none is done before the ship has made its moves: the second
+     * waits for the air of the first (#129), and a busy machine is slow to light the torch.
+     */
+    private static final int COOK_TIME_TOTAL = 1_000;
+
     private static final int BURN_TIME = 1_000;
 
     private MoverTests() {}
@@ -550,7 +556,7 @@ public final class MoverTests {
         CompoundTag smelting = furnace.saveWithoutMetadata(registries);
         smelting.putInt("BurnTime", BURN_TIME);
         smelting.putInt("CookTime", COOK_TIME);
-        smelting.putInt("CookTimeTotal", 200);
+        smelting.putInt("CookTimeTotal", COOK_TIME_TOTAL);
         furnace.loadWithComponents(smelting, registries);
         furnace.setChanged();
 
