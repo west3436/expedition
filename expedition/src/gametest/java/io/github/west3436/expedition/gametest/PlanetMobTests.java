@@ -161,8 +161,7 @@ public final class PlanetMobTests {
                     kepler.setChunkForced(chunk.x, chunk.z, true);
                     overworld.setDayTime(NOON);
                 })
-                .thenWaitUntil(() -> h.assertTrue(
-                        kepler.isPositionEntityTicking(chunk.getMiddleBlockPosition(64)), "the chunk isn't loaded yet"))
+                .thenWaitUntil(() -> load(h, kepler, chunk))
                 .thenIdle(2)
                 .thenExecute(() -> {
                     AABB area = new AABB(
@@ -236,8 +235,7 @@ public final class PlanetMobTests {
                 .thenExecute(() -> {
                     kepler.setChunkForced(chunk.x, chunk.z, true);
                 })
-                .thenWaitUntil(() -> h.assertTrue(
-                        kepler.isPositionEntityTicking(chunk.getMiddleBlockPosition(64)), "the chunk isn't loaded yet"))
+                .thenWaitUntil(() -> load(h, kepler, chunk))
                 .thenExecute(() -> {
                     mobs[0] = place(h, kepler, EntityType.GOAT, chunk.getMinBlockX() + 4, chunk.getMinBlockZ() + 4);
                     mobs[1] = place(h, kepler, EntityType.PIG, chunk.getMinBlockX() + 11, chunk.getMinBlockZ() + 11);
@@ -276,6 +274,17 @@ public final class PlanetMobTests {
                     }
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * Loads a forced chunk's surroundings at once, and throws until the chunk ticks entities. The
+     * GameTest server ticks as fast as it can, so a test that only waited could run out of ticks
+     * before the chunk had generated: 200 of them can pass in a second.
+     */
+    private static void load(GameTestHelper h, ServerLevel level, ChunkPos chunk) {
+        // A chunk ticks entities once every chunk within two of it is full.
+        ChunkPos.rangeClosed(chunk, 2).forEach(c -> level.getChunk(c.x, c.z));
+        h.assertTrue(level.isPositionEntityTicking(chunk.getMiddleBlockPosition(64)), "the chunk isn't loaded yet");
     }
 
     private static ServerLevel kepler(GameTestHelper h) {
