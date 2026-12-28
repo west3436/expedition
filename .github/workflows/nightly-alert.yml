@@ -1,0 +1,66 @@
+name: Nightly alert
+
+# Says so in the tracker when a nightly run fails on main (#134): it opens an issue naming the
+# workflow, the run and what failed, or comments on the one already open for that workflow
+# (scripts/nightly_alert.py). It runs once for each finished run, whatever its matrix, and apart from
+# it, so the nightly workflows themselves keep a read-only token.
+#
+# GitHub matches the workflows below by their names: a renamed one is renamed here too, which the
+# script's tests check. A PR that changes any of this runs those tests, and reports nothing.
+on:
+  workflow_run:
+    workflows:
+      - Adapter tests
+      - Compatibility matrix
+      - Full GameTests
+      - Integrity fuzz
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - ".github/workflows/nightly-alert.yml"
+      - ".github/workflows/compat-adapters.yml"
+      - ".github/workflows/compat-matrix.yml"
+      - ".github/workflows/full-gametests.yml"
+      - ".github/workflows/integrity-fuzz.yml"
+      - "scripts/nightly_alert.py"
+      - "scripts/test_nightly_alert.py"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test the alert
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: python3 -m unittest discover -s scripts -v
+
+  # A cancelled run was stopped by someone, who knows.
+  report:
+    name: Report the failure
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'schedule'
+      && github.event.workflow_run.head_branch == 'main'
+      && contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    # Two reports for one workflow never look for its issue at the same time.
+    concurrency:
+      group: nightly-alert-${{ github.event.workflow_run.workflow_id }}
+      cancel-in-progress: false
+    steps:
+      # main as it is now, not as it was when the nightly run began.
+      - uses: actions/checkout@v7
+      - name: Open the workflow's issue, or add to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 scripts/nightly_alert.py "$RUN_ID"
