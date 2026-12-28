@@ -296,6 +296,11 @@ public final class ZasContentMoveTests {
                     }
 
                     @Override
+                    public void tick() {
+                        ticket.tick();
+                    }
+
+                    @Override
                     public void complete(ServerLevel arrivedIn, Vec3i offset) {
                         ticket.complete(arrivedIn, offset);
                         linksOnArrival = ship.links(arrivedIn, origin);

@@ -1,6 +1,7 @@
 package io.github.west3436.expedition.mover;
 
 import io.github.west3436.expedition.api.ExpeditionApi;
+import io.github.west3436.zas.api.atmosphere.Atmospheres;
 import io.github.west3436.zas.api.mutation.SourceId;
 import io.github.west3436.zas.api.mutation.ZonePins;
 import io.github.west3436.zas.api.relocation.Destination;
@@ -38,15 +39,36 @@ import org.jetbrains.annotations.Nullable;
  * under an owner it is given and leaves the pins on: a ship's cabin keeps its zone wherever it
  * lands, until the owner unpins it.
  *
+ * <p><b>Back to back.</b> A move ends once its blocks are in place, and ZAS³ brings the air after
+ * them over the next atmos ticks, so a box can be moved again before its air is there. Pinned then,
+ * its rooms look empty: ZAS³ would form a second zone in each, which the arriving air replaces, and
+ * the move would carry the second and leave the air behind (#129). So the hand-over waits for two
+ * things, in turn:
+ *
+ * <ul>
+ *   <li>until ZAS³ holds no part of the box for a move ({@link Relocations#isMoving}), before it
+ *       pins. After {@link #WAIT_PERIODS} atmos ticks it gives up as {@code atmos_busy}, as when
+ *       another mover never lets go;
+ *   <li>until no zone in the box is paused. ZAS³ says a zone has arrived while it still looks at what
+ *       the zone opens onto, as it must for a cabin with a hole in its hull. That can take another
+ *       atmos tick or more, and until then the zone is paused and a begin is refused. ZAS³ doesn't say
+ *       when it is done, but a begin asks exactly that and changes nothing if refused, so the
+ *       hand-over begins again, up to {@link #WAIT_PERIODS} times. A zone paused for good, as by a
+ *       paused dimension, then refuses the move as {@code atmos_paused}.
+ * </ul>
+ *
+ * <p>Nothing has changed while it waits, and a move cancelled meanwhile pins and begins nothing.
+ *
  * <p><b>Refusal codes.</b> A begin ZAS³ refuses refuses the move whole, with nothing changed. The
  * code is {@code atmos_} and the outcome's name in lower case, each one in {@link MoveRefusal} with a
  * message in {@code en_us.json}:
  *
  * <ul>
- *   <li>{@link MoveRefusal#ATMOS_PAUSED atmos_paused}: a zone in the box is paused, because part of
- *       it is in an unloaded chunk, or the dimension's simulation is paused;
+ *   <li>{@link MoveRefusal#ATMOS_PAUSED atmos_paused}: a zone in the box stays paused, because part
+ *       of it, or of what it opens onto, is in an unloaded chunk, or the dimension's simulation is
+ *       paused;
  *   <li>{@link MoveRefusal#ATMOS_BUSY atmos_busy}: a zone in the box is already being moved, by
- *       another mover;
+ *       another mover, or part of the box stays held for one;
  *   <li>{@link MoveRefusal#ATMOS_TOO_LARGE atmos_too_large}: the zones in the box have more cells
  *       than ZAS³ allows in one move ({@code [atmos] relocation_max_cells}, 102,400 by default);
  *   <li>{@link MoveRefusal#ATMOS_UNLOADED atmos_unloaded}: a chunk the box or a zone in it spans
@@ -73,6 +95,13 @@ public final class ZasRelocationHandover implements RelocationHandover {
     /** The hand-over. It keeps nothing between moves: each move's pins come off when it is over. */
     public static final ZasRelocationHandover INSTANCE = new ZasRelocationHandover(null);
 
+    /**
+     * How many atmos ticks ({@link Atmospheres#periodTicks}) a move waits for ZAS³ to let go of its
+     * box, and then how many times it begins while a zone in it is paused. Air on its way takes two or
+     * three, and a zone that has arrived is paused for one or two more.
+     */
+    static final int WAIT_PERIODS = 5;
+
     /** The prefix of every refusal code this hand-over gives. */
     public static final String REFUSAL_PREFIX = "atmos_";
 
@@ -95,7 +124,8 @@ public final class ZasRelocationHandover implements RelocationHandover {
     }
 
     /**
-     * Pins the enclosed air in {@code box}, then begins ZAS³'s relocation of the zones in it.
+     * Pins the enclosed air in {@code box}, then begins ZAS³'s relocation of the zones in it, once the
+     * air of an earlier move has arrived there.
      *
      * @param from the level the blocks leave
      * @param box the blocks that will move
@@ -104,20 +134,7 @@ public final class ZasRelocationHandover implements RelocationHandover {
     @Override
     public ZasTicket begin(ServerLevel from, BoundingBox box) {
         SourceId owner = keeper != null ? keeper : SourceId.of(ExpeditionApi.MOD_ID, "move/" + UUID.randomUUID());
-        return new ZasTicket(from, box, owner, keeper == null, CabinAir.pin(from, box, owner));
-    }
-
-    /**
-     * Whether ZAS³ holds a position for a move ({@link Relocations#isMoving}): a cabin's air is still
-     * arriving there, or a move of it has begun.
-     *
-     * @param level the level
-     * @param pos the position
-     * @return true if it is held
-     */
-    @Override
-    public boolean holds(ServerLevel level, BlockPos pos) {
-        return Relocations.isMoving(level, pos);
+        return new ZasTicket(from, box, owner, keeper == null);
     }
 
     /**
@@ -141,29 +158,77 @@ public final class ZasRelocationHandover implements RelocationHandover {
         };
     }
 
+    /** Whether ZAS³ holds any of a box for a move ({@link Relocations#isMoving}). */
+    private static boolean held(ServerLevel level, BoundingBox box) {
+        for (BlockPos pos :
+                BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+            if (Relocations.isMoving(level, pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** One of ZAS³'s relocation tickets, seen as the mover's. */
     public static final class ZasTicket implements Ticket {
         private final ServerLevel from;
+        private final BoundingBox box;
         private final SourceId owner;
         private final boolean unpin;
-        private final CompletableFuture<Optional<String>> begun;
+        private final CompletableFuture<Optional<String>> begun = new CompletableFuture<>();
         private final CompletableFuture<RelocationResult> ended = new CompletableFuture<>();
         private @Nullable RelocationTicket ticket;
         private @Nullable ServerLevel to;
+        private boolean pinning;
         private boolean cancelled;
+        private int waited;
 
-        private ZasTicket(
-                ServerLevel from, BoundingBox box, SourceId owner, boolean unpin, CompletableFuture<Void> pinned) {
+        private ZasTicket(ServerLevel from, BoundingBox box, SourceId owner, boolean unpin) {
             this.from = from;
+            this.box = box;
             this.owner = owner;
             this.unpin = unpin;
-            this.begun = pinned.thenCompose(done -> {
-                if (cancelled) {
-                    return CompletableFuture.completedFuture(Optional.of(MoveRefusal.ATMOS_ENDED));
+            tick();
+        }
+
+        /** Pins and begins once ZAS³ holds no part of the box, or gives up waiting for that. */
+        @Override
+        public void tick() {
+            if (pinning || begun.isDone()) {
+                return;
+            }
+            try {
+                if (held(from, box)) {
+                    if (waited++ >= WAIT_PERIODS * Atmospheres.periodTicks()) {
+                        begun.complete(Optional.of(MoveRefusal.ATMOS_BUSY));
+                    }
+                    return;
                 }
-                RelocationTicket t = Relocations.begin(from, box, MOVER);
-                ticket = t;
-                return t.begun().thenApply(result -> refusal(result.outcome()));
+                pinning = true;
+                CabinAir.pin(from, box, owner).thenCompose(pinned -> begin(1)).whenComplete((refusal, error) -> {
+                    if (error != null) {
+                        begun.completeExceptionally(error);
+                    } else {
+                        begun.complete(refusal);
+                    }
+                });
+            } catch (RuntimeException e) {
+                begun.completeExceptionally(e);
+            }
+        }
+
+        /** Begins ZAS³'s relocation, and again at its next atmos tick while a zone in the box is paused. */
+        private CompletableFuture<Optional<String>> begin(int attempt) {
+            if (cancelled) {
+                return CompletableFuture.completedFuture(Optional.of(MoveRefusal.ATMOS_ENDED));
+            }
+            RelocationTicket t = Relocations.begin(from, box, MOVER);
+            ticket = t;
+            return t.begun().thenCompose(result -> {
+                if (result.outcome() == RelocationOutcome.PAUSED && attempt < WAIT_PERIODS) {
+                    return begin(attempt + 1);
+                }
+                return CompletableFuture.completedFuture(refusal(result.outcome()));
             });
         }
 
@@ -225,6 +290,9 @@ public final class ZasRelocationHandover implements RelocationHandover {
         @Override
         public void cancel() {
             cancelled = true;
+            if (!pinning) {
+                begun.complete(Optional.of(MoveRefusal.ATMOS_ENDED));
+            }
             if (ticket == null) {
                 finish(RelocationResult.of(RelocationOutcome.CANCELLED), null);
             } else {
