@@ -339,9 +339,6 @@ public final class Transits {
         if (!loaded(trip.from, trip.fromBox) || !loaded(transit, trip.box())) {
             return;
         }
-        if (airArriving(trip.departSettings, trip.from, trip.fromBox)) {
-            return; // the ship only just landed: its air follows it in a few ticks
-        }
         MoveRequest request = new MoveRequest(
                 trip.from,
                 trip.fromBox,
@@ -409,9 +406,6 @@ public final class Transits {
         if (!loaded(transit, trip.box()) || !loaded(to, destination)) {
             return;
         }
-        if (airArriving(trip.arriveSettings, transit, trip.box())) {
-            return; // a short trip: the cabin's air hasn't reached the slot yet
-        }
         MoveRequest request = new MoveRequest(transit, trip.box(), to, arrival.origin());
         trip.status = TransitTrip.Status.ARRIVING;
         try {
@@ -457,6 +451,11 @@ public final class Transits {
         }
         trip.status = TransitTrip.Status.IN_TRANSIT;
         String code = result.refusal().orElseThrow();
+        if (code.equals(MoveRefusal.SERVER_STOPPING)) {
+            // Still scheduled, and saved so: the ship arrives after the restart.
+            data.setDirty();
+            return;
+        }
         if (PASSING.contains(code) && ++trip.attempts < ATTEMPTS) {
             trip.retryAt = now(server) + RETRY_TICKS;
             return;
@@ -679,16 +678,6 @@ public final class Transits {
             }
         }
         return chunks;
-    }
-
-    /**
-     * Whether a box's air is still on its way into it from the move that put the ship there. A move
-     * ends once the blocks are in place, a few ticks before ZAS³ has brought the zones after them; a
-     * move of the box started before then would leave the air behind. The box is held whole by
-     * that relocation, so its middle stands for it.
-     */
-    private static boolean airArriving(@Nullable MoveSettings settings, ServerLevel level, BoundingBox box) {
-        return orDefault(settings).handover().holds(level, box.getCenter());
     }
 
     private static boolean loaded(ServerLevel level, BoundingBox box) {

@@ -6,6 +6,8 @@ import io.github.west3436.expedition.api.space.Space;
 import io.github.west3436.expedition.api.space.Transit;
 import io.github.west3436.expedition.mover.MoveRefusal;
 import io.github.west3436.expedition.mover.MoveResult;
+import io.github.west3436.expedition.mover.MoveSettings;
+import io.github.west3436.expedition.mover.RelocationHandover;
 import io.github.west3436.expedition.portal.PortalRules;
 import io.github.west3436.expedition.transit.TransitRoute;
 import io.github.west3436.expedition.transit.TransitTrip;
@@ -18,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -207,6 +210,64 @@ public final class TransitTests {
                             "the pig didn't arrive with the ship: " + pig);
                     h.assertFalse(Transits.trips(server).contains(run.first), "the arrived trip is still listed");
                     pig.discard();
+                    for (BlockPos p : List.of(a, d)) {
+                        wipe(overworld, box(p));
+                        let(overworld, box(p));
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * An arrival refused because the server stopped while its hand-over waited, as for the cabin's
+     * air, stays scheduled (#129): the ship arrives once the server is back, and isn't left in transit
+     * with nothing due.
+     */
+    @GameTest(template = "empty", batch = "transit_stopped", timeoutTicks = TIMEOUT)
+    public static void an_arrival_the_server_stopped_stays_scheduled(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        MinecraftServer server = overworld.getServer();
+        BlockPos a = area(7);
+        BlockPos d = destination(7);
+        Run run = new Run();
+        int[] begins = {0};
+        // What the mover refuses a waiting move with as the server stops, once; then a clear run.
+        RelocationHandover stopping = (from, box) -> ++begins[0] > 1
+                ? RelocationHandover.Ticket.NONE
+                : new RelocationHandover.Ticket() {
+                    @Override
+                    public CompletableFuture<Optional<String>> begun() {
+                        h.assertValueEqual(
+                                run.first.arrivesAt(), Optional.of(run.at), "when the trip arrives, as it waits");
+                        return CompletableFuture.completedFuture(Optional.of(MoveRefusal.SERVER_STOPPING));
+                    }
+
+                    @Override
+                    public void complete(ServerLevel to, Vec3i offset) {}
+
+                    @Override
+                    public void cancel() {}
+                };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    hold(h, overworld, box(a));
+                    hold(h, overworld, box(d));
+                })
+                .thenExecute(() -> {
+                    build(overworld, a);
+                    wipe(overworld, box(d));
+                    run.first = Transits.depart(overworld, box(a), route(server));
+                })
+                .thenWaitUntil(() -> departed(h, run.first))
+                .thenExecute(() -> {
+                    run.at = Transits.now(server);
+                    run.arrival = Transits.arrive(
+                            run.first, overworld, d, run.at, MoveSettings.DEFAULT.withHandover(stopping));
+                })
+                .thenWaitUntil(() -> arrived(h, run.arrival))
+                .thenExecute(() -> {
+                    h.assertValueEqual(begins[0], 2, "how many times the arrival began");
+                    assertShip(h, overworld, d);
                     for (BlockPos p : List.of(a, d)) {
                         wipe(overworld, box(p));
                         let(overworld, box(p));
