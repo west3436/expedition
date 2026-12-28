@@ -74,7 +74,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * scrubber linked to an area air controller, and an airlock, an air sensor and a vent linked to an
  * airlock controller. Each ship is a deck in the open air, so no room forms around it and a
  * controller reaches its devices through its links alone. It moves 100 blocks east within the
- * Overworld, then into the Nether.
+ * Overworld, then into the Nether, above its roof.
  *
  * <p>Each ship moves twice over, once with each hand-over:
  *
@@ -109,6 +109,13 @@ public final class ZasContentMoveTests {
 
     private static final TicketType<ChunkPos> HELD =
             TicketType.create("expedition_gametest_zas_held", Comparator.comparingLong(ChunkPos::toLong), TIMEOUT);
+
+    /**
+     * Above the Nether's bedrock roof, where it is always air. {@link #wipe} clears only a ship's box,
+     * and below the roof what generated beside it reaches in: lava that flows into the box, or roots that
+     * drop once the block they grew on is gone. (The GameTest Overworld is flat and bare.)
+     */
+    private static final int NETHER_Y = 160;
 
     private static final ResourceLocation CO2 = ResourceLocation.fromNamespaceAndPath("zas", "carbon_dioxide");
 
@@ -217,7 +224,7 @@ public final class ZasContentMoveTests {
         ServerLevel nether = level(h, Level.NETHER);
         BlockPos a = area(index);
         BlockPos b = a.offset(100, 0, 0);
-        BlockPos c = new BlockPos(b.getX(), 64, b.getZ());
+        BlockPos c = b.atY(NETHER_Y);
         Run run = new Run(ship, zas);
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -706,8 +713,7 @@ public final class ZasContentMoveTests {
                     inZone.add(part.pos());
                 }
             }
-            // A destination walled in by the Nether's rock can close a room around the deck, and a
-            // part in the controller's own room is covered through it, link or none.
+            // A part in the controller's own room is covered through it, link or none.
             VentBlockEntity vent = entity(level, corner.offset(VENT), VentBlockEntity.class);
             ScrubberBlockEntity scrubber = entity(level, corner.offset(SCRUBBER), ScrubberBlockEntity.class);
             h.assertTrue(
