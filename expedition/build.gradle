@@ -107,6 +107,9 @@ neoForge {
         }
     }
 }
+// The dev client and server load the GameTests too, which have SS13 Framework's test kit to use.
+ss13.giveTestKitTo(neoForge.runs.client)
+ss13.giveTestKitTo(neoForge.runs.server)
 
 // The mover's integrity fuzz (#12): -Pfuzz.seed=S replays seed S, -Pfuzz.seeds=N runs N seeds from
 // it, as the nightly Integrity fuzz workflow does, and -Pfuzz.moves=M gives each seed M moves. A
