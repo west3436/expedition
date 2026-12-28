@@ -110,6 +110,11 @@ mod itself.
 | `./gradlew :expedition-api:apiCompat` | Checks the API for binary-incompatible changes against the last release. Skipped until there is one |
 | `./gradlew :expedition-api:javadoc` | Builds the API's javadoc and fails on a broken or missing comment: every public or protected member needs one, with its `@param`, `@return` and `@throws`. `build` runs it |
 
+A nightly run of these that fails on `main` opens an issue saying what failed, or comments on the
+one already open for its workflow: see the
+[Nightly alert](https://github.com/west3436/expedition/actions/workflows/nightly-alert.yml)
+workflow.
+
 The build's conventions come from
 [SS13 Framework](https://github.com/west3436/ss13-framework)'s Gradle plugins,
 from Maven Central at the framework's version, which ZAS³ and NT Engineering
