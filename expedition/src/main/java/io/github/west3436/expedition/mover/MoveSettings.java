@@ -1,5 +1,6 @@
 package io.github.west3436.expedition.mover;
 
+import com.mojang.authlib.GameProfile;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -98,12 +99,30 @@ public record MoveSettings(int workPerTick, long nanosPerTick, RelocationHandove
      * @return the settings, or these settings if {@code player} is null
      */
     public MoveSettings startedBy(@Nullable ServerPlayer player) {
-        if (player == null) {
-            return this;
-        }
-        List<MoveCheck> withClaims = new ArrayList<>(checks);
-        withClaims.add(new ClaimMoveCheck(player));
-        return withChecks(withClaims);
+        return player == null ? this : with(new ClaimMoveCheck(player));
+    }
+
+    /**
+     * These settings for a move made for a player who may have left by then, such as a flight's: as
+     * {@link #startedBy}, whether or not they are online when the move is checked (#132).
+     *
+     * @param player the profile of who started the move, or null if no player did
+     * @return the settings, or these settings if {@code player} is null
+     */
+    public MoveSettings onBehalfOf(@Nullable GameProfile player) {
+        return player == null ? this : with(new ClaimMoveCheck(player));
+    }
+
+    /**
+     * These settings with one check more, asked last.
+     *
+     * @param check the check
+     * @return the settings
+     */
+    public MoveSettings with(MoveCheck check) {
+        List<MoveCheck> more = new ArrayList<>(checks);
+        more.add(check);
+        return withChecks(more);
     }
 
     /**

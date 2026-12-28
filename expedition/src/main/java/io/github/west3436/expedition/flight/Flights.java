@@ -1,5 +1,6 @@
 package io.github.west3436.expedition.flight;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import io.github.west3436.expedition.api.planet.Planet;
 import io.github.west3436.expedition.api.planet.PlanetGravity;
@@ -59,10 +60,10 @@ import org.slf4j.Logger;
  *       down in the action bar of the pilot and everyone in the box; then the plan is worked out
  *       again, since the world may have changed.
  *   <li><b>Departure</b>: the box goes into transit ({@link Transits#depart}), with the pilot's claim
- *       check ({@link MoveSettings#startedBy}). The fuel is taken as the move begins, once nothing
- *       can refuse it ({@link MoveCheck#cleared}), so a refused departure burns none. The arrival is
- *       scheduled at once, and so the landing site is reserved: another flight can't plan to arrive
- *       where this one will.
+ *       check, whether or not they are still online ({@link MoveSettings#onBehalfOf}). The fuel is
+ *       taken as the move begins, once nothing can refuse it ({@link MoveCheck#cleared}), so a
+ *       refused departure burns none. The arrival is scheduled at once, and so the landing site is
+ *       reserved: another flight can't plan to arrive where this one will.
  *   <li><b>Arrival</b>: at the time the plan gave, the box leaves transit for its site. If the site
  *       is refused then (something was built there, or it was claimed), the ship arrives in orbit
  *       above it instead, and the pilot is told why. A ship is never left in transit: if the orbit is
@@ -317,7 +318,7 @@ public final class Flights {
      */
     public static Flight launch(
             ServerLevel level, ShuttleComputerBlockEntity computer, FlightOrder order, @Nullable ServerPlayer pilot) {
-        Flight flight = new Flight(level, computer.getBlockPos(), order, pilot == null ? null : pilot.getUUID());
+        Flight flight = new Flight(level, computer.getBlockPos(), order, pilot == null ? null : pilot.getGameProfile());
         flight.plan = FlightPlan.refused(FlightRefusal.NOT_OWNER, order);
         if (!mayLaunch(computer, pilot)) {
             return end(flight, Flight.Result.refused(FlightRefusal.NOT_OWNER));
@@ -390,8 +391,6 @@ public final class Flights {
             return;
         }
         MinecraftServer server = level.getServer();
-        ServerPlayer pilot =
-                flight.pilot == null ? null : server.getPlayerList().getPlayer(flight.pilot);
         ServerLevel to = server.getLevel(plan.to().get());
         long now = Transits.now(server);
         FlightLegs legs = plan.legs().get();
@@ -404,10 +403,13 @@ public final class Flights {
 
         // The cabin keeps its air pinned under the ship's own owner, wherever it lands.
         MoveSettings ship = MoveSettings.DEFAULT.withHandover(ZasRelocationHandover.keeping(computer.airOwner()));
-        MoveSettings claims = ship.startedBy(pilot);
-        List<MoveCheck> checks = new ArrayList<>(claims.checks());
-        checks.add(new Burn(level, flight.computer, plan.plot().get()));
-        TransitTrip trip = Transits.depart(level, box, route, claims.withChecks(checks));
+        // The land is still the pilot's to answer for if they have logged off since the launch.
+        MoveSettings claims = ship.onBehalfOf(flight.pilot);
+        TransitTrip trip = Transits.depart(
+                level,
+                box,
+                route,
+                claims.with(new Burn(level, flight.computer, plan.plot().get())));
         flight.trip = trip;
         flight.state = Flight.State.DEPARTING;
         if (trip.hasArrived()) {
@@ -415,11 +417,12 @@ public final class Flights {
             departed(flight, trip.departure().join(), null);
             return;
         }
-        CompletableFuture<MoveResult> arrival =
-                Transits.arrive(trip, to, plan.origin(), now + plan.ticks(), ship.startedBy(pilot));
+        CompletableFuture<MoveResult> arrival = Transits.arrive(trip, to, plan.origin(), now + plan.ticks(), claims);
         FLYING.put(trip.id(), flight);
         FlightData data = data(server);
-        data.flights.put(trip.id(), new FlightData.Entry(Optional.ofNullable(flight.pilot), 0));
+        data.flights.put(
+                trip.id(),
+                new FlightData.Entry(Optional.ofNullable(flight.pilot).map(GameProfile::getId), 0));
         data.setDirty();
         trip.departure().whenComplete((result, error) -> departed(flight, result, error));
         arrival.whenComplete((result, error) -> arrived(flight, result, error, false));
@@ -563,7 +566,7 @@ public final class Flights {
         MinecraftServer server = flight.level.getServer();
         Set<ServerPlayer> told = new LinkedHashSet<>();
         if (flight.pilot != null) {
-            ServerPlayer pilot = server.getPlayerList().getPlayer(flight.pilot);
+            ServerPlayer pilot = server.getPlayerList().getPlayer(flight.pilot.getId());
             if (pilot != null) {
                 told.add(pilot);
             }
