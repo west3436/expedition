@@ -13,8 +13,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
- * Expedition's server settings, in {@code serverconfig/expedition-server.toml} of each world. The
- * ship settings apply on the next move after the file is reloaded, with no restart.
+ * Expedition's server settings, in {@code config/expedition-server.toml}, or in a world's own {@code
+ * serverconfig} folder to override it there. The ship settings apply on the next move after the file
+ * is reloaded, with no restart.
  *
  * <p>The {@code planets.border} section bounds planets ({@link PlanetBorders}). It is off by
  * default, and applies when the server starts and whenever the file is reloaded.
@@ -22,8 +23,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * <p>The {@code portals} section turns Nether and End portals off ({@link PortalRules}). Both are on
  * by default, and a change applies at once.
  *
- * <p>The {@code flights} section scales trip times and sets how rough a landing site may be ({@link
- * Flights}).
+ * <p>The {@code flights} section says whether ships may fly to the Nether, which they may not unless
+ * it is turned on, scales trip times and sets how rough a landing site may be ({@link Flights}).
  *
  * <p>The {@code ships} section is the server's ceiling on a ship's box ({@link ShipMover#ceiling()}).
  * It is a technical limit, not a game rule: ship size has no gameplay cap, since thrust against mass
@@ -119,10 +120,10 @@ public final class ExpeditionConfig {
         BUILDER.pop(2);
         BUILDER.comment(
                         "Nether and End portals. Both work as in vanilla by default. Turned off, a portal still lights,",
-                        "but entering it does nothing and a player is told why. A ship is then the only way into the",
-                        "Nether, and nothing leads into the End: ships can't reach it yet. Only going in is stopped:",
-                        "leaving the Nether or the End by portal always works, as does the End's exit portal after the",
-                        "dragon, so nobody is stranded. Operators get no bypass.")
+                        "but entering it does nothing and a player is told why. The only other way into the Nether is a",
+                        "ship, if flights.nether is on, and nothing else leads into the End: ships can't reach it yet.",
+                        "Only going in is stopped: leaving the Nether or the End by portal always works, as does the",
+                        "End's exit portal after the dragon, so nobody is stranded. Operators get no bypass.")
                 .translation(KEY + "portals")
                 .push("portals");
     }
@@ -192,10 +193,19 @@ public final class ExpeditionConfig {
 
     static {
         BUILDER.pop(2);
-        BUILDER.comment("Flights: how long trips take, and where ships may land.")
+        BUILDER.comment("Flights: where ships may go, and how long trips take.")
                 .translation(KEY + "flights")
                 .push("flights");
     }
+
+    /** Whether ships may fly to the Nether. */
+    public static final ModConfigSpec.BooleanValue NETHER_FLIGHTS = BUILDER.comment(
+                    "Whether ships may fly to the Nether, to land there or stay in orbit over it. Off by default: the",
+                    "Shuttle Computer doesn't list the Nether, and a launch there is refused as planet_off. A ship in",
+                    "the Nether can always fly out, and one already on its way there still arrives. A change applies",
+                    "at once, but players who are online see it in the list only after they rejoin.")
+            .translation(KEY + "netherFlights")
+            .define("nether", Flights.Settings.DEFAULT.nether());
 
     /** How much of the thrust model's time a trip spends in transit. */
     public static final ModConfigSpec.DoubleValue TRIP_TIME = BUILDER.comment(
@@ -242,8 +252,8 @@ public final class ExpeditionConfig {
             value(GAS_EXHAUST_HEAT));
 
     /** The flight settings, read at every use. */
-    public static final Supplier<Flights.Settings> FLIGHTS =
-            () -> new Flights.Settings(value(TRIP_TIME), value(MAX_UNEVENNESS), value(WARM_UP) * 20);
+    public static final Supplier<Flights.Settings> FLIGHTS = () ->
+            new Flights.Settings(value(TRIP_TIME), value(MAX_UNEVENNESS), value(WARM_UP) * 20, flag(NETHER_FLIGHTS));
 
     private ExpeditionConfig() {}
 

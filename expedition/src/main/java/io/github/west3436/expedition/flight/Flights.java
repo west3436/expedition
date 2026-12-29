@@ -98,10 +98,11 @@ public final class Flights {
      * @param tripTimeMultiplier how much of the thrust model's time a trip spends in transit
      * @param maxUnevenness the most the ground under a landing footprint may vary, in blocks
      * @param warmUpTicks how long the countdown to launch is, in ticks
+     * @param nether whether ships may fly to the Nether
      */
-    public record Settings(double tripTimeMultiplier, int maxUnevenness, int warmUpTicks) {
-        /** The defaults: a fifth of the model's time, 4 blocks, 5 seconds. */
-        public static final Settings DEFAULT = new Settings(0.2, 4, 100);
+    public record Settings(double tripTimeMultiplier, int maxUnevenness, int warmUpTicks, boolean nether) {
+        /** The defaults: a fifth of the model's time, 4 blocks, 5 seconds, no flights to the Nether. */
+        public static final Settings DEFAULT = new Settings(0.2, 4, 100, false);
     }
 
     private static Supplier<Settings> settings = () -> Settings.DEFAULT;
@@ -149,15 +150,25 @@ public final class Flights {
     // ---- Plotting -------------------------------------------------------------------------
 
     /**
-     * The planets a pilot may fly to: every planet loaded, but those hidden until scanned.
+     * The planets a pilot may fly to: every planet loaded, but those hidden until scanned and the
+     * Nether while the server doesn't let ships go there.
      *
      * @param side the side whose planets to list
      * @return the planets
      */
     public static List<Planet> destinations(LogicalSide side) {
         return Planets.all(side).stream()
-                .filter(p -> !p.access().hiddenUntilScanned())
+                .filter(p -> !p.access().hiddenUntilScanned() && isOpen(p))
                 .toList();
+    }
+
+    /**
+     * Whether the server lets ships fly to a planet: to any but the Nether, which has to be turned on
+     * ({@code flights.nether}). Only going there is stopped: a ship there may leave, and one in transit
+     * arrives.
+     */
+    private static boolean isOpen(Planet planet) {
+        return !planet.dimension().equals(Level.NETHER) || settings().nether();
     }
 
     /**
@@ -215,6 +226,9 @@ public final class Flights {
             return FlightPlan.refused(FlightRefusal.NO_PLANET, order);
         }
         Planet planet = found.get();
+        if (!isOpen(planet)) {
+            return FlightPlan.refused(FlightRefusal.PLANET_OFF, order);
+        }
         BoundingBox box = computer.worldBox();
         int cx = box.minX() + box.getXSpan() / 2;
         int cz = box.minZ() + box.getZSpan() / 2;

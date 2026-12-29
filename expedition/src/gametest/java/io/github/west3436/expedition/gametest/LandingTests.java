@@ -433,12 +433,12 @@ public final class LandingTests {
     }
 
     /** Some layers of a landing site and the blocks around it. */
-    private static BoundingBox layers(BlockPos site, int minY, int maxY) {
+    static BoundingBox layers(BlockPos site, int minY, int maxY) {
         int r = FlightTests.SIDE / 2 + 1;
         return new BoundingBox(site.getX() - r, minY, site.getZ() - r, site.getX() + r, maxY, site.getZ() + r);
     }
 
-    private static void fill(ServerLevel level, BoundingBox box, Block block) {
+    static void fill(ServerLevel level, BoundingBox box, Block block) {
         for (BlockPos p :
                 BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
             level.setBlock(p, block.defaultBlockState(), Block.UPDATE_CLIENTS);

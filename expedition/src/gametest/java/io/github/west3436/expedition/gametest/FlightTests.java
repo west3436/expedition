@@ -117,8 +117,9 @@ public final class FlightTests {
     private FlightTests() {}
 
     /**
-     * Sets the short trips and the second's warm-up, on the GameTest server only: the dev client and
-     * server load this source set too, and there trips take the world's own time.
+     * Sets the short trips and the second's warm-up, and turns flights to the Nether on, on the
+     * GameTest server only: the dev client and server load this source set too, and there the world's
+     * own settings apply.
      */
     @EventBusSubscriber(modid = ExpeditionMod.MOD_ID)
     public static final class ShortTrips {
@@ -132,9 +133,14 @@ public final class FlightTests {
         @SubscribeEvent
         public static void onServerAboutToStart(ServerAboutToStartEvent event) {
             if (event.getServer() instanceof GameTestServer) {
-                Flights.setSettings(() -> new Flights.Settings(TIME_SCALE, 4, 20));
+                shortTrips(true);
             }
         }
+    }
+
+    /** Sets the GameTests' short trips, with flights to the Nether on or off. */
+    static void shortTrips(boolean nether) {
+        Flights.setSettings(() -> new Flights.Settings(TIME_SCALE, 4, 20, nether));
     }
 
     /** The GameTest server runs trips at the short time scale and warm-up these tests are timed for. */

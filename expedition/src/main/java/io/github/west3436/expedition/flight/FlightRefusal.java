@@ -20,6 +20,9 @@ public final class FlightRefusal {
      */
     public static final String NO_PLANET = "no_planet";
 
+    /** The server doesn't let ships fly to the planet: the Nether, unless {@code flights.nether} is on. */
+    public static final String PLANET_OFF = "planet_off";
+
     /**
      * The ground under the ship's footprint at the landing spot varies by more than the server
      * allows ({@code flights.maxUnevenness}).
