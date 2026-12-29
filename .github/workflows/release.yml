@@ -22,7 +22,7 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: west3436/ss13-framework/.github/workflows/shared-release.yml@v0.3.4
+    uses: west3436/ss13-framework/.github/workflows/shared-release.yml@v0.3.5
     with:
       title: Expedition
       build: ":expedition:jar :expedition-api:jar :expedition-api:sourcesJar :expedition-api:plainJavadocJar"

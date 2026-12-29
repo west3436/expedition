@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: west3436/ss13-framework/.github/workflows/shared-build.yml@v0.3.4
+    uses: west3436/ss13-framework/.github/workflows/shared-build.yml@v0.3.5
     with:
       # check, inside build, runs checkCredits (asset provenance), Spotless and
       # the API's checks: its packages, its dependencies, its javadoc and

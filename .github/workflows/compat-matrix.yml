@@ -15,6 +15,6 @@ jobs:
   # One of the GameTests checks that the matrix's mods are loaded.
   matrix:
     name: GameTests with the matrix's server mods
-    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.4
+    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.5
     with:
       task: ":expedition:runGameTestServer -Pcompat.matrix=true"
