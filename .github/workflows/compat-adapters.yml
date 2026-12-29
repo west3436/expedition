@@ -46,7 +46,7 @@ jobs:
           # content mod switched off, the game starts and the tests pass.
           - adapter: zas (content off)
             task: ":expedition:runGameTestServer -Pcontent=off"
-    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.4
+    uses: west3436/ss13-framework/.github/workflows/shared-gametests.yml@v0.3.5
     with:
       task: ${{ matrix.task }}
       # A content-off row means nothing unless the content was off, which

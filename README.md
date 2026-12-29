@@ -2,7 +2,7 @@
 
 Planetary exploration for Minecraft (NeoForge 1.21.1), built on [ZAS³](https://github.com/west3436/zas-cubed). A spiritual successor to WarpDrive: build a shuttle out of blocks, fly it through a Space dimension, and land on planets whose air, ores, mobs and structures are defined in datapacks.
 
-> **Status: 0.1.0, the first playable pre-release.** Build a shuttle from a Shuttle Computer, gas thrusters and hull blocks, and fly it through transit between the Overworld and the Moon without losing its cabin air. Ships fly to the Nether only [where the server allows it](#flights-to-the-nether), and can't reach the End yet: that comes with the ship scanner, in a later version. Planets are datapack files. Navigation, automation, the electric and Bluespace drives, and things to find in Space come in later versions. Until 1.0, a new minor version may break the API and the planet file format.
+> **Status: 0.1.1, a playable pre-release.** Build a shuttle from a Shuttle Computer, gas thrusters and hull blocks, and fly it through transit between the Overworld and the Moon without losing its cabin air. Ships fly to the Nether only [where the server allows it](#flights-to-the-nether), and can't reach the End yet: that comes with the ship scanner, in a later version. Planets are datapack files. Navigation, automation, the electric and Bluespace drives, and things to find in Space come in later versions. Until 1.0, a new minor version may break the API and the planet file format.
 
 ## Goals
 
