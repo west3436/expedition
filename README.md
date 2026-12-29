@@ -2,7 +2,7 @@
 
 Planetary exploration for Minecraft (NeoForge 1.21.1), built on [ZAS³](https://github.com/west3436/zas-cubed). A spiritual successor to WarpDrive: build a shuttle out of blocks, fly it through a Space dimension, and land on planets whose air, ores, mobs and structures are defined in datapacks.
 
-> **Status: 0.1.0, the first playable pre-release.** Build a shuttle from a Shuttle Computer, gas thrusters and hull blocks, and fly it through transit between the Overworld, the Moon and the Nether without losing its cabin air. Ships can't reach the End yet: that comes with the ship scanner, in a later version. Planets are datapack files. Navigation, automation, the electric and Bluespace drives, and things to find in Space come in later versions. Until 1.0, a new minor version may break the API and the planet file format.
+> **Status: 0.1.0, the first playable pre-release.** Build a shuttle from a Shuttle Computer, gas thrusters and hull blocks, and fly it through transit between the Overworld and the Moon without losing its cabin air. Ships fly to the Nether only [where the server allows it](#flights-to-the-nether), and can't reach the End yet: that comes with the ship scanner, in a later version. Planets are datapack files. Navigation, automation, the electric and Bluespace drives, and things to find in Space come in later versions. Until 1.0, a new minor version may break the API and the planet file format.
 
 ## Goals
 
@@ -18,9 +18,25 @@ ZAS³ 1.3.0 or newer is the one required mod. Every other integration is optiona
 
 ## For server owners
 
+Expedition's settings are in `config/expedition-server.toml`, for every world of the server or modpack. A copy of the file in a world's `serverconfig` folder overrides it for that world.
+
+### Flights to the Nether
+
+Ships can't fly to the Nether unless you turn it on:
+
+```toml
+[flights]
+    nether = true
+```
+
+- While it is off, the Shuttle Computer doesn't list the Nether. A ship that is already there can fly out, and one on its way still arrives.
+- A change applies at once. Players who are online see it in the Shuttle Computer's list after they rejoin.
+- Nether portals have a setting of their own, `nether` under `[portals]`, and work by default. With both off, there is no way into the Nether.
+- Lava doesn't stop a landing. Many spots in the Nether are on the bed of the lava sea, where a ship lands with lava on every side.
+
 ### Planet borders
 
-A planet can have a world border at the edge of its square, with nothing generated far beyond it. This is off by default. Turn it on in the world's `serverconfig/expedition-server.toml`:
+A planet can have a world border at the edge of its square, with nothing generated far beyond it. This is off by default. To turn it on:
 
 ```toml
 [planets.border]

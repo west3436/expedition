@@ -74,12 +74,18 @@ public final class PortalTests {
     }
 
     /**
-     * With Nether portals off, a player in one stays in the Overworld and is told why, and a pig in
-     * one gets no destination either.
+     * With Nether portals off, a player in one stays in the Overworld and is told why, and that a ship
+     * can still go, as the GameTests let ships fly to the Nether. A pig in one gets no destination
+     * either.
      */
     @GameTest(template = "empty", batch = "portals_nether_off", timeoutTicks = TIMEOUT)
     public static void a_nether_portal_does_nothing_when_off(GameTestHelper h) {
-        staysPut(h, PortalRules.Settings.of(false, true), NETHER_PORTAL, PortalRules.NETHER_OFF);
+        netherPortalIsOff(h, PortalRules.NETHER_OFF_SHIP);
+    }
+
+    /** With Nether portals off, a player in one stays in the Overworld and is told {@code message}. */
+    static void netherPortalIsOff(GameTestHelper h, String message) {
+        staysPut(h, PortalRules.Settings.of(false, true), NETHER_PORTAL, message);
     }
 
     /** With End portals off, a player in one stays in the Overworld and is told why. */
@@ -137,7 +143,9 @@ public final class PortalTests {
                 })
                 .thenExecute(() -> {
                     h.assertTrue(
-                            !toldOff(mock, PortalRules.NETHER_OFF) && !toldOff(mock, PortalRules.END_OFF),
+                            !toldOff(mock, PortalRules.NETHER_OFF)
+                                    && !toldOff(mock, PortalRules.NETHER_OFF_SHIP)
+                                    && !toldOff(mock, PortalRules.END_OFF),
                             "the player was told the portal is off");
                     mock.remove();
                     PortalRules.setSettings(before);

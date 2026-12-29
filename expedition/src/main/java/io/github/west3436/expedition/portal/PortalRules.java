@@ -1,6 +1,7 @@
 package io.github.west3436.expedition.portal;
 
 import io.github.west3436.expedition.api.space.Transit;
+import io.github.west3436.expedition.flight.Flights;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import net.minecraft.network.chat.Component;
@@ -41,6 +42,9 @@ import net.minecraft.world.level.block.Blocks;
 public final class PortalRules {
     /** The action-bar message a player gets at a Nether portal that is turned off. */
     public static final String NETHER_OFF = "expedition.portal.nether_off";
+
+    /** The message in its place while ships may fly to the Nether, which says so. */
+    public static final String NETHER_OFF_SHIP = "expedition.portal.nether_off.ship";
 
     /** The action-bar message a player gets at an End portal that is turned off. */
     public static final String END_OFF = "expedition.portal.end_off";
@@ -119,7 +123,7 @@ public final class PortalRules {
             if (leads(from, Level.NETHER, settings.nether())) {
                 return false;
             }
-            message = NETHER_OFF;
+            message = Flights.settings().nether() ? NETHER_OFF_SHIP : NETHER_OFF;
         } else if (portal == Blocks.END_PORTAL) {
             if (leads(from, Level.END, settings.end())) {
                 return false;
